@@ -139,7 +139,13 @@ export default function PortalApp({
   };
 
   const visibleSchedule =
-    category === "all" ? schedule : schedule.filter((s) => s.category === category);
+    (category === "all" ? schedule : schedule.filter((s) => s.category === category)).filter((s) => {
+    const raw = (s as { startIso?: string; start_iso?: string }).startIso || (s as { start_iso?: string }).start_iso || "";
+    const t = new Date(raw).getTime();
+    if (Number.isNaN(t)) return false;
+    const d = new Date();
+    return t >= new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1).getTime() && t < new Date(d.getFullYear(), d.getMonth(), d.getDate() + 2).getTime();
+  });
   
 
   return (

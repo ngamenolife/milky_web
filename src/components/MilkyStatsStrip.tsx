@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/LocaleProvider";
 
-// 🔧 12 月 8 日 8 周年倒计时（北京时间 +08:00）
 const TARGET_ISO = "2026-12-08T20:00:00+08:00";
 
 function calcLeft(targetMs: number) {
@@ -25,12 +24,7 @@ export default function MilkyStatsStrip() {
   const { locale } = useLocale();
   const isJa = locale === "ja";
   const [left, setLeft] = useState<string | null>(null);
-  const [biliFans, setBiliFans] = useState<number>(0);
-  const [guards, setGuards] = useState<number>(0);
-
-  // 后续 vtb-stats 接入 YT / Twitch 实时粉丝后直接相加
-  const YT_FANS = 0;
-  const TWITCH_FANS = 0;
+  const [data, setData] = useState({ bili: 0, yt: 0, twitch: 0, total: 0, guards: 0 });
 
   useEffect(() => {
     const targetMs = new Date(TARGET_ISO).getTime();
@@ -42,20 +36,26 @@ export default function MilkyStatsStrip() {
       fetch(`${sbUrl}/functions/v1/vtb-stats?uid=410741448`)
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
-          if (d?.followers) setBiliFans(Number(d.followers));
-          if (d?.guards) setGuards(Number(d.guards));
+          if (!d) return;
+          const bili = Number(d.followers || 0);
+          const yt = Number(d.ytFollowers || 0);
+          const twitch = Number(d.twitchFollowers || 0);
+          setData({
+            bili,
+            yt,
+            twitch,
+            total: Number(d.totalFollowers || bili + yt + twitch),
+            guards: Number(d.guards || 0),
+          });
         })
         .catch(() => {});
     }
     return () => clearInterval(t);
   }, []);
 
-  const totalFans = biliFans + YT_FANS + TWITCH_FANS;
-
   return (
     <div className="mx-auto -mt-2 mb-3 max-w-6xl px-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-orange-200/50 bg-white/75 px-3.5 py-2 text-xs shadow-sm backdrop-blur-md dark:border-slate-700/60 dark:bg-slate-900/70">
-        {/* 左侧：12/08 8周年紧凑倒计时 */}
         <div className="flex items-center gap-2">
           <span className="rounded-md bg-gradient-to-r from-orange-400 to-pink-500 px-2 py-0.5 font-semibold text-white">
             🎂 12/08 8周年
@@ -65,15 +65,17 @@ export default function MilkyStatsStrip() {
           </span>
         </div>
 
-        {/* 右侧：极简三台粉丝汇总 + 跳转数据站 */}
-        <div className="flex flex-wrap items-center gap-3 text-slate-600 dark:text-slate-300">
+        <div className="flex flex-wrap items-center gap-2.5 text-slate-600 dark:text-slate-300">
+          <span>B站 <b className="font-mono text-pink-500">{fmt(data.bili)}</b></span>
+          <span>YT <b className="font-mono text-red-500">{fmt(data.yt)}</b></span>
+          <span>Twitch <b className="font-mono text-purple-500">{fmt(data.twitch)}</b></span>
+          <span className="opacity-30">|</span>
           <span>
-            {isJa ? "総登録者" : "三台粉丝"}:{" "}
-            <b className="font-mono text-sky-600 dark:text-sky-400">{fmt(totalFans)}</b>
+            {isJa ? "合計" : "总粉丝"} <b className="font-mono text-sky-600 dark:text-sky-400">{fmt(data.total)}</b>
           </span>
-          <span className="hidden opacity-40 sm:inline">|</span>
-          <span className="hidden sm:inline">
-            大航海: <b className="font-mono text-orange-600 dark:text-orange-400">{guards || "--"}</b>
+          <span className="opacity-30">|</span>
+          <span>
+            {isJa ? "大航海" : "舰长"} <b className="font-mono text-orange-600 dark:text-orange-400">{data.guards || "--"}</b>
           </span>
           <a
             href="https://stats.milkyvtuber.live"
