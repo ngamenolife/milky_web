@@ -1,11 +1,11 @@
-/** @type {import('next').NextConfig} */
-const basePath = process.env.PAGES_BASE_PATH || "";
+/** @type {import("next").NextConfig} */
+const basePath = "/milky_web";
 
 const nextConfig = {
   output: "export",
   trailingSlash: true,
   basePath,
-  // assetPrefix removed for milkyvtuber.live
+  assetPrefix: basePath + "/",
   images: {
     unoptimized: true,
   },
