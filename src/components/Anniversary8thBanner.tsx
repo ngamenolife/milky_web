@@ -168,7 +168,7 @@ const fireConfetti = () => {
             <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
               {imgOk && (
                 <img
-                  src="/anniversary-8th.png"
+                  src={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/anniversary-8th.png`}
                   alt="Milky 8th Anniversary"
                   onError={() => setImgOk(false)}
                   className="h-24 w-40 shrink-0 rounded-xl border border-white/40 object-cover shadow-md sm:h-24 sm:w-44"

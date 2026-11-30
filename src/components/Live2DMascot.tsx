@@ -5,27 +5,27 @@ import { useCallback, useEffect, useRef, useState } from "react";
 type Mood = "idle" | "pet" | "happy" | "cheer" | "typing" | "melon" | "bonk" | "fire" | "sleep";
 
 const GIF_MAP: Record<Mood, string> = {
-  idle: "/mascot/idle.gif",
-  pet: "/mascot/pet.gif",
-  happy: "/mascot/happy.gif",
-  cheer: "/mascot/cheer.gif",
-  typing: "/mascot/typing.gif",
-  melon: "/mascot/melon.gif",
-  bonk: "/mascot/bonk.gif",
-  fire: "/mascot/fire.gif",
-  sleep: "/mascot/sleep.gif",
+  idle: (process.env.NEXT_PUBLIC_BASE_PATH || "") + "/mascot/idle.gif",
+  pet: (process.env.NEXT_PUBLIC_BASE_PATH || "") + "/mascot/pet.gif",
+  happy: (process.env.NEXT_PUBLIC_BASE_PATH || "") + "/mascot/happy.gif",
+  cheer: (process.env.NEXT_PUBLIC_BASE_PATH || "") + "/mascot/cheer.gif",
+  typing: (process.env.NEXT_PUBLIC_BASE_PATH || "") + "/mascot/typing.gif",
+  melon: (process.env.NEXT_PUBLIC_BASE_PATH || "") + "/mascot/melon.gif",
+  bonk: (process.env.NEXT_PUBLIC_BASE_PATH || "") + "/mascot/bonk.gif",
+  fire: (process.env.NEXT_PUBLIC_BASE_PATH || "") + "/mascot/fire.gif",
+  sleep: (process.env.NEXT_PUBLIC_BASE_PATH || "") + "/mascot/sleep.gif",
 };
 
 /**
  * 语音槽位（以后把剪好的 mp3 丢进 public/mascot/voice/ 即可自动发声）
  */
 const VOICE_MAP: Partial<Record<Mood, string[]>> = {
-  pet: ["/mascot/voice/pet.mp3"],
-  happy: ["/mascot/voice/happy.mp3"],
-  cheer: ["/mascot/voice/cheer.mp3"],
-  bonk: ["/mascot/voice/bonk.mp3"],
-  fire: ["/mascot/voice/fire.mp3"],
-  sleep: ["/mascot/voice/sleep.mp3"],
+  pet: [(process.env.NEXT_PUBLIC_BASE_PATH || "") + "/mascot/voice/pet.mp3"],
+  happy: [(process.env.NEXT_PUBLIC_BASE_PATH || "") + "/mascot/voice/happy.mp3"],
+  cheer: [(process.env.NEXT_PUBLIC_BASE_PATH || "") + "/mascot/voice/cheer.mp3"],
+  bonk: [(process.env.NEXT_PUBLIC_BASE_PATH || "") + "/mascot/voice/bonk.mp3"],
+  fire: [(process.env.NEXT_PUBLIC_BASE_PATH || "") + "/mascot/voice/fire.mp3"],
+  sleep: [(process.env.NEXT_PUBLIC_BASE_PATH || "") + "/mascot/voice/sleep.mp3"],
 };
 
 function pick<T>(arr: T[]): T {
@@ -121,7 +121,7 @@ export default function Live2DMascot() {
   const playVoice = useCallback(
     (targetMood: Mood) => {
       if (muted) return;
-      const fallback = "/mascot/voice/pet.mp3";
+      const fallback = (process.env.NEXT_PUBLIC_BASE_PATH || "") + "/mascot/voice/pet.mp3";
       const clips = VOICE_MAP[targetMood];
       const primary = clips && clips.length > 0 ? pick(clips) : fallback;
 
