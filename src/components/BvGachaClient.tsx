@@ -7,11 +7,13 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Heart,
   History,
   Search,
   Sparkles,
   Target,
   Upload,
+  X,
 } from "lucide-react";
 import TopNav from "@/components/TopNav";
 import { useLocale } from "@/components/LocaleProvider";
@@ -43,6 +45,7 @@ interface GachaSave {
   points: number;
   totalDraws: number;
   owned: Record<string, number>;
+  favorites?: Record<string, boolean>;
   history: Array<{ id: string; at: number }>;
 }
 
@@ -53,76 +56,243 @@ const RARITY_ORDER: Rarity[] = ["SP", "LR", "UR", "SSR", "SR", "R", "N"];
 
 const RARITY_META: Record<
   Rarity,
-  { label: string; badge: string; cardBg: string; border: string; glow: string; ptBonus: number }
+  {
+    label: string;
+    frame: string;
+    badge: string;
+    line: string;
+    footer: string;
+    packBg: string;
+    packGlow: string;
+    ptBonus: number;
+  }
 > = {
   SP: {
-    label: "SP · 8周年限定",
-    badge: "bg-gradient-to-r from-orange-500 via-pink-500 to-amber-400 text-white shadow",
-    cardBg:
-      "bg-gradient-to-br from-orange-50 via-pink-50 to-amber-100 dark:from-orange-950/70 dark:via-pink-950/60 dark:to-amber-950/70",
-    border: "border-orange-400 ring-2 ring-pink-400/70",
-    glow: "shadow-[0_0_28px_rgba(249,115,22,0.55)]",
+    label: "SP",
+    frame: "from-orange-400 via-pink-500 to-amber-400",
+    badge: "bg-gradient-to-br from-orange-500 via-pink-500 to-amber-400 text-white",
+    line: "bg-gradient-to-r from-orange-400 via-pink-500 to-amber-400",
+    footer: "bg-gradient-to-r from-orange-500 via-pink-500 to-amber-500 text-white",
+    packBg: "from-orange-500 via-pink-600 to-amber-600",
+    packGlow: "rgba(249,115,22,0.85)",
     ptBonus: 88,
   },
   LR: {
     label: "LR",
-    badge: "bg-gradient-to-r from-rose-500 via-fuchsia-500 to-indigo-500 text-white",
-    cardBg:
-      "bg-gradient-to-br from-rose-50 via-fuchsia-50 to-indigo-50 dark:from-rose-950/60 dark:to-indigo-950/60",
-    border: "border-fuchsia-400 ring-2 ring-fuchsia-300/60",
-    glow: "shadow-[0_0_24px_rgba(217,70,239,0.45)]",
+    frame: "from-rose-500 via-fuchsia-500 to-indigo-500",
+    badge: "bg-gradient-to-br from-rose-500 via-fuchsia-500 to-indigo-500 text-white",
+    line: "bg-gradient-to-r from-rose-500 via-fuchsia-500 to-indigo-500",
+    footer: "bg-gradient-to-r from-rose-500 via-fuchsia-600 to-indigo-600 text-white",
+    packBg: "from-rose-600 via-fuchsia-700 to-indigo-900",
+    packGlow: "rgba(217,70,239,0.85)",
     ptBonus: 50,
   },
   UR: {
     label: "UR",
-    badge: "bg-gradient-to-r from-amber-500 to-rose-500 text-white",
-    cardBg: "bg-gradient-to-br from-amber-50 to-rose-50 dark:from-amber-950/50 dark:to-rose-950/50",
-    border: "border-amber-400",
-    glow: "shadow-[0_0_18px_rgba(245,158,11,0.4)]",
+    frame: "from-amber-400 via-orange-500 to-rose-500",
+    badge: "bg-gradient-to-br from-amber-400 to-rose-500 text-white",
+    line: "bg-gradient-to-r from-amber-400 to-rose-500",
+    footer: "bg-gradient-to-r from-amber-500 to-rose-500 text-white",
+    packBg: "from-amber-500 via-orange-600 to-rose-800",
+    packGlow: "rgba(245,158,11,0.8)",
     ptBonus: 30,
   },
   SSR: {
     label: "SSR",
-    badge: "bg-amber-500 text-white",
-    cardBg: "bg-amber-50/80 dark:bg-amber-950/40",
-    border: "border-amber-300",
-    glow: "shadow-md shadow-amber-200/60 dark:shadow-amber-900/40",
+    frame: "from-yellow-300 via-amber-400 to-yellow-500",
+    badge: "bg-gradient-to-br from-amber-400 to-yellow-600 text-white",
+    line: "bg-amber-400",
+    footer: "bg-amber-500 text-white",
+    packBg: "from-amber-500 via-yellow-600 to-amber-900",
+    packGlow: "rgba(251,191,36,0.8)",
     ptBonus: 20,
   },
   SR: {
     label: "SR",
-    badge: "bg-purple-500 text-white",
-    cardBg: "bg-purple-50/70 dark:bg-purple-950/30",
-    border: "border-purple-300",
-    glow: "shadow-sm",
+    frame: "from-violet-400 via-purple-500 to-fuchsia-400",
+    badge: "bg-gradient-to-br from-violet-500 to-purple-600 text-white",
+    line: "bg-purple-500",
+    footer: "bg-gradient-to-r from-violet-500 to-purple-600 text-white",
+    packBg: "from-purple-600 via-violet-700 to-purple-950",
+    packGlow: "rgba(168,85,247,0.8)",
     ptBonus: 14,
   },
   R: {
     label: "R",
-    badge: "bg-sky-500 text-white",
-    cardBg: "bg-sky-50/70 dark:bg-sky-950/30",
-    border: "border-sky-200",
-    glow: "shadow-sm",
+    frame: "from-sky-300 via-blue-400 to-cyan-400",
+    badge: "bg-gradient-to-br from-sky-400 to-blue-600 text-white",
+    line: "bg-sky-400",
+    footer: "bg-gradient-to-r from-sky-500 to-blue-500 text-white",
+    packBg: "from-sky-500 via-blue-700 to-slate-900",
+    packGlow: "rgba(56,189,248,0.75)",
     ptBonus: 11,
   },
   N: {
     label: "N",
+    frame: "from-stone-300 via-slate-300 to-stone-400",
     badge: "bg-stone-500 text-white",
-    cardBg: "bg-white dark:bg-slate-900/70",
-    border: "border-stone-200 dark:border-slate-700",
-    glow: "",
+    line: "bg-stone-300",
+    footer: "bg-stone-500 text-white",
+    packBg: "from-slate-500 via-slate-700 to-slate-900",
+    packGlow: "rgba(148,163,184,0.65)",
     ptBonus: 10,
   },
 };
 
-function fmtFans(n: number) {
+function fmtFans(n: number, isJa: boolean) {
   if (!n) return "--";
-  if (n >= 10000) return `${(n / 10000).toFixed(1)}万`;
-  return n.toLocaleString();
+  if (n >= 10000) return `${(n / 10000).toFixed(1)}${isJa ? "万人" : "万"}`;
+  return `${n.toLocaleString()}${isJa ? "人" : ""}`;
 }
 
 function emptySave(): GachaSave {
-  return { points: 0, totalDraws: 0, owned: {}, history: [] };
+  return { points: 0, totalDraws: 0, owned: {}, favorites: {}, history: [] };
+}
+
+/* 3D TCG 实体卡面组件（1:1 还原参考图风格 + 鼠标 3D 视差倾斜） */
+function TcgCard({
+  card,
+  indexNo,
+  totalPool,
+  isNew,
+  isJa,
+  compact = false,
+  onClick,
+}: {
+  card: VupCard;
+  indexNo: number;
+  totalPool: number;
+  isNew?: boolean;
+  isJa: boolean;
+  compact?: boolean;
+  onClick?: () => void;
+}) {
+  const meta = RARITY_META[card.rarity];
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
+
+  const onMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    setTilt({
+      rx: (0.5 - py) * 16,
+      ry: (px - 0.5) * 16,
+      gx: px * 100,
+      gy: py * 100,
+      active: true,
+    });
+  };
+
+  const resetTilt = () => setTilt({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
+
+  const noStr = String(indexNo).padStart(4, "0");
+
+  return (
+    <div
+      onClick={onClick}
+      onMouseMove={onMove}
+      onMouseLeave={resetTilt}
+      style={{
+        transform: `perspective(900px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(${tilt.active ? 1.02 : 1})`,
+        transition: tilt.active ? "transform 80ms ease-out" : "transform 320ms cubic-bezier(0.22,1,0.36,1)",
+      }}
+      className={`relative select-none rounded-[20px] bg-gradient-to-br p-[5px] shadow-xl ${meta.frame} ${
+        onClick ? "cursor-pointer" : ""
+      }`}
+    >
+      {/* 全息反光层 */}
+      <div
+        className="pointer-events-none absolute inset-0 z-20 rounded-[20px] transition-opacity duration-200"
+        style={{
+          opacity: tilt.active ? 0.35 : 0,
+          background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(255,255,255,0.9), transparent 60%)`,
+        }}
+      />
+
+      {/* 卡片白色主体 */}
+      <div className="relative flex h-full flex-col overflow-hidden rounded-[16px] bg-white text-stone-900">
+        {/* 顶部栏：名字 + 稀有度方标 */}
+        <div className={`flex items-center justify-between gap-2 ${compact ? "px-2.5 pt-2 pb-1.5" : "px-4 pt-3 pb-2"}`}>
+          <h3 className={`truncate font-extrabold tracking-tight ${compact ? "text-xs" : "text-base"}`}>
+            {card.name}
+          </h3>
+          <span
+            className={`shrink-0 rounded-md font-black tracking-wide shadow-sm ${meta.badge} ${
+              compact ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-xs"
+            }`}
+          >
+            {meta.label}
+          </span>
+        </div>
+
+        {/* 主视觉方形大图 + 右上角红标 NEW */}
+        <div className={`relative ${compact ? "px-2.5" : "px-4"}`}>
+          <div className="relative aspect-square w-full overflow-hidden rounded-lg border border-stone-200 bg-stone-100">
+            <img
+              src={card.face}
+              alt={card.name}
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover"
+            />
+            {isNew && (
+              <span
+                className={`absolute top-2 right-2 rounded bg-rose-600 font-black tracking-wider text-white shadow ${
+                  compact ? "px-1.5 py-0.5 text-[9px]" : "px-2 py-0.5 text-[11px]"
+                }`}
+              >
+                NEW
+              </span>
+            )}
+            {card.isSpecial && (
+              <span className="absolute bottom-2 left-2 rounded-full bg-gradient-to-r from-orange-500 to-pink-500 px-2 py-0.5 text-[10px] font-bold text-white shadow">
+                🎂 8周年限定
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* 分类与 UID + 简介 */}
+        {!compact && (
+          <div className="px-4 pt-2.5">
+            <div className="flex items-center justify-between text-[11px] text-stone-500">
+              <span className="font-semibold text-stone-600">
+                {card.isSpecial ? "8th Anniversary SP" : "Bilibili · VUP"}
+              </span>
+              <span className="font-mono">UID:{card.uid}</span>
+            </div>
+            <p className="mt-1.5 line-clamp-2 min-h-[2.4em] text-xs leading-relaxed text-stone-700">
+              {card.sign || (isJa ? "Bilibiliで活躍中のバーチャルUP主。" : "活跃于 Bilibili 虚拟主播区的宝藏 VUP。")}
+            </p>
+          </div>
+        )}
+
+        {/* 稀有度色分割线 + 大号粉丝数 */}
+        <div className={`${compact ? "px-2.5 pt-2 pb-1.5" : "px-4 pt-2.5 pb-3"}`}>
+          <div className={`h-[2px] w-full rounded-full ${meta.line}`} />
+          <div className="mt-1.5 flex items-end justify-between">
+            <span className={`leading-tight text-stone-500 ${compact ? "text-[10px]" : "text-[11px]"}`}>
+              {isJa ? "フォロワー" : "B站粉丝数"}
+            </span>
+            <span className={`font-mono font-black tracking-tight text-stone-900 ${compact ? "text-sm" : "text-2xl"}`}>
+              {fmtFans(card.fans, isJa)}
+            </span>
+          </div>
+        </div>
+
+        {/* 底部稀有度编号条 */}
+        <div
+          className={`mt-auto flex items-center justify-between font-bold ${meta.footer} ${
+            compact ? "px-2.5 py-1 text-[9px]" : "px-4 py-1.5 text-[11px]"
+          }`}
+        >
+          <span>🎴 B站VUPガチャ</span>
+          <span className="font-mono">
+            {card.rarity} · No.{noStr} / {totalPool}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function BvGachaClient() {
@@ -135,13 +305,17 @@ export default function BvGachaClient() {
   const [tab, setTab] = useState<"draw" | "dex" | "history" | "search">("draw");
   const [save, setSave] = useState<GachaSave>(emptySave);
   const [results, setResults] = useState<Array<{ card: VupCard; isNew: boolean }>>([]);
-  const [isOpening, setIsOpening] = useState(false);
+  const [packStage, setPackStage] = useState<"idle" | "charging" | "burst">("idle");
+  const [packRarity, setPackRarity] = useState<Rarity>("SR");
+  const [pendingResults, setPendingResults] = useState<Array<{ card: VupCard; isNew: boolean }>>([]);
+  const [modalCard, setModalCard] = useState<{ card: VupCard; isNew?: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
   const [searchQ, setSearchQ] = useState("");
-  const [dexFilter, setDexFilter] = useState<Rarity | "ALL">("ALL");
+  const [dexFilter, setDexFilter] = useState<Rarity | "ALL" | "FAV">("ALL");
   const [transferMsg, setTransferMsg] = useState("");
   const [importCode, setImportCode] = useState("");
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const packTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const prefix =
@@ -160,7 +334,9 @@ export default function BvGachaClient() {
       const raw = localStorage.getItem(SAVE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as GachaSave;
-        if (parsed && typeof parsed.totalDraws === "number") setSave(parsed);
+        if (parsed && typeof parsed.totalDraws === "number") {
+          setSave({ ...emptySave(), ...parsed, favorites: parsed.favorites || {} });
+        }
       }
     } catch {}
   }, []);
@@ -174,15 +350,13 @@ export default function BvGachaClient() {
 
   const byRarity = useMemo(() => {
     const map: Record<Rarity, VupCard[]> = { SP: [], LR: [], UR: [], SSR: [], SR: [], R: [], N: [] };
-    for (const c of pool) {
-      if (map[c.rarity]) map[c.rarity].push(c);
-    }
+    for (const c of pool) if (map[c.rarity]) map[c.rarity].push(c);
     return map;
   }, [pool]);
 
   const cardById = useMemo(() => {
-    const m = new Map<string, VupCard>();
-    for (const c of pool) m.set(c.id, c);
+    const m = new Map<string, { card: VupCard; no: number }>();
+    pool.forEach((c, i) => m.set(c.id, { card: c, no: i + 1 }));
     return m;
   }, [pool]);
 
@@ -194,11 +368,11 @@ export default function BvGachaClient() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
     const colors = ["#fb923c", "#f472b6", "#facc15", "#38bdf8", "#c084fc"];
-    const parts = Array.from({ length: 90 }, (_, i) => ({
-      x: canvas.width / 2 + (Math.random() - 0.5) * 160,
-      y: canvas.height * 0.35,
-      vx: (Math.random() - 0.5) * 14,
-      vy: -6 - Math.random() * 9,
+    const parts = Array.from({ length: 100 }, (_, i) => ({
+      x: canvas.width / 2 + (Math.random() - 0.5) * 180,
+      y: canvas.height * 0.4,
+      vx: (Math.random() - 0.5) * 15,
+      vy: -7 - Math.random() * 9,
       size: 5 + Math.random() * 6,
       color: colors.at(i % colors.length) || "#fb923c",
       life: 1,
@@ -258,7 +432,7 @@ export default function BvGachaClient() {
       }
 
       if (isUp && Math.random() < 0.15) {
-        const milkyNormal = cardById.get("vup-410741448");
+        const milkyNormal = cardById.get("vup-410741448")?.card;
         if (milkyNormal && milkyNormal.rarity === pickedRarity) return milkyNormal;
       }
 
@@ -271,40 +445,63 @@ export default function BvGachaClient() {
     [banner, byRarity, cardById, pool]
   );
 
+  const finishPackReveal = useCallback(
+    (drawn: Array<{ card: VupCard; isNew: boolean }>) => {
+      if (packTimerRef.current) window.clearTimeout(packTimerRef.current);
+      setPackStage("burst");
+      window.setTimeout(() => {
+        setResults(drawn);
+        setPackStage("idle");
+        if (drawn.some((d) => ["SP", "LR", "UR"].includes(d.card.rarity))) {
+          fireCelebration();
+        }
+      }, 220);
+    },
+    [fireCelebration]
+  );
+
   const handleDraw = (count: 1 | 10) => {
-    if (pool.length === 0 || isOpening) return;
+    if (pool.length === 0 || packStage !== "idle") return;
     if (count === 10 && save.points < TEN_PULL_COST) return;
 
-    setIsOpening(true);
-    setTimeout(() => {
-      const nextOwned = { ...save.owned };
-      const drawn: Array<{ card: VupCard; isNew: boolean }> = [];
-      let earnedPt = 0;
+    const nextOwned = { ...save.owned };
+    const drawn: Array<{ card: VupCard; isNew: boolean }> = [];
+    let earnedPt = 0;
 
-      for (let i = 0; i < count; i++) {
-        const card = rollOne(count === 10 && i === 9);
-        if (!card) continue;
-        const isNew = !nextOwned[card.id];
-        nextOwned[card.id] = (nextOwned[card.id] || 0) + 1;
-        earnedPt += RARITY_META[card.rarity].ptBonus;
-        drawn.push({ card, isNew });
-      }
+    for (let i = 0; i < count; i++) {
+      const card = rollOne(count === 10 && i === 9);
+      if (!card) continue;
+      const isNew = !nextOwned[card.id];
+      nextOwned[card.id] = (nextOwned[card.id] || 0) + 1;
+      earnedPt += RARITY_META[card.rarity].ptBonus;
+      drawn.push({ card, isNew });
+    }
 
-      const now = Date.now();
-      const nextSave: GachaSave = {
-        points: save.points - (count === 10 ? TEN_PULL_COST : 0) + earnedPt,
-        totalDraws: save.totalDraws + drawn.length,
-        owned: nextOwned,
-        history: [...drawn.map((d) => ({ id: d.card.id, at: now })), ...save.history].slice(0, 120),
-      };
+    const bestRarity = drawn.reduce<Rarity>(
+      (best, cur) => (RARITY_ORDER.indexOf(cur.card.rarity) < RARITY_ORDER.indexOf(best) ? cur.card.rarity : best),
+      "N"
+    );
 
-      persistSave(nextSave);
-      setResults(drawn);
-      setIsOpening(false);
-      if (drawn.some((d) => d.card.rarity === "SP" || d.card.rarity === "LR")) {
-        fireCelebration();
-      }
-    }, 240);
+    const now = Date.now();
+    persistSave({
+      ...save,
+      points: save.points - (count === 10 ? TEN_PULL_COST : 0) + earnedPt,
+      totalDraws: save.totalDraws + drawn.length,
+      owned: nextOwned,
+      history: [...drawn.map((d) => ({ id: d.card.id, at: now })), ...save.history].slice(0, 120),
+    });
+
+    setPendingResults(drawn);
+    setPackRarity(bestRarity);
+    setPackStage("charging");
+    packTimerRef.current = window.setTimeout(() => finishPackReveal(drawn), 1050);
+  };
+
+  const toggleFavorite = (cardId: string) => {
+    const nextFav = { ...(save.favorites || {}) };
+    if (nextFav[cardId]) delete nextFav[cardId];
+    else nextFav[cardId] = true;
+    persistSave({ ...save, favorites: nextFav });
   };
 
   const handleNominate = (card: VupCard) => {
@@ -313,14 +510,18 @@ export default function BvGachaClient() {
     const isNew = !nextOwned[card.id];
     nextOwned[card.id] = (nextOwned[card.id] || 0) + 1;
     persistSave({
+      ...save,
       points: save.points - NOMINATE_COST,
       totalDraws: save.totalDraws + 1,
       owned: nextOwned,
       history: [{ id: card.id, at: Date.now() }, ...save.history].slice(0, 120),
     });
-    setResults([{ card, isNew }]);
+    const drawn = [{ card, isNew }];
     setTab("draw");
-    fireCelebration();
+    setPendingResults(drawn);
+    setPackRarity(card.rarity);
+    setPackStage("charging");
+    packTimerRef.current = window.setTimeout(() => finishPackReveal(drawn), 900);
   };
 
   const handleCopyShare = () => {
@@ -330,7 +531,7 @@ export default function BvGachaClient() {
     );
     const lines = best
       .slice(0, 5)
-      .map((r) => `[${r.card.rarity}] ${r.card.name} (${fmtFans(r.card.fans)}粉)`)
+      .map((r) => `[${r.card.rarity}] ${r.card.name} (${fmtFans(r.card.fans, false)}粉)`)
       .join("\n");
     const text = `🎴 我在 Milky 站 B站VUP抽卡机抽了 ${results.length} 发！（累计 ${save.totalDraws} 抽 / 图鉴 ${Object.keys(save.owned).length}/${pool.length}）\n${lines}\n👉 来试试能不能抽到你的推：https://ngamenolife.github.io/milky_web/gacha`;
     navigator.clipboard?.writeText(text).then(() => {
@@ -351,7 +552,7 @@ export default function BvGachaClient() {
     try {
       const parsed = JSON.parse(decodeURIComponent(escape(atob(importCode.trim())))) as GachaSave;
       if (parsed && typeof parsed.totalDraws === "number" && parsed.owned) {
-        persistSave(parsed);
+        persistSave({ ...emptySave(), ...parsed, favorites: parsed.favorites || {} });
         setImportCode("");
         setTransferMsg(isJa ? "✅ データを復元しました！" : "✅ 存档恢复成功！");
       } else {
@@ -372,15 +573,65 @@ export default function BvGachaClient() {
 
   const dexCards = useMemo(() => {
     return pool
-      .filter((c) => save.owned[c.id] && (dexFilter === "ALL" || c.rarity === dexFilter))
+      .filter((c) => {
+        if (!save.owned[c.id]) return false;
+        if (dexFilter === "FAV") return Boolean(save.favorites?.[c.id]);
+        return dexFilter === "ALL" || c.rarity === dexFilter;
+      })
       .sort((a, b) => RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity));
-  }, [pool, save.owned, dexFilter]);
+  }, [pool, save.owned, save.favorites, dexFilter]);
+
+  const packMeta = RARITY_META[packRarity];
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
       <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-50" />
       <TopNav />
 
+      {/* 全屏实体卡包过场动画（1:1 还原参考图 2） */}
+      {packStage !== "idle" && (
+        <div
+          onClick={() => finishPackReveal(pendingResults)}
+          className={`fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center bg-gradient-to-br ${packMeta.packBg} transition-opacity duration-200 ${
+            packStage === "burst" ? "opacity-0" : "opacity-100"
+          }`}
+        >
+          {/* 扩散光环 */}
+          <div className="gacha-ring pointer-events-none absolute h-[420px] w-[420px] rounded-full border-2 border-white/25" />
+          <div
+            className="gacha-ring pointer-events-none absolute h-[640px] w-[640px] rounded-full border border-white/15"
+            style={{ animationDelay: "0.25s" }}
+          />
+
+          {/* 实体银白卡包 */}
+          <div
+            className="gacha-pack-shake relative flex h-[320px] w-[196px] flex-col items-center justify-center rounded-sm bg-gradient-to-br from-white via-slate-100 to-slate-200 shadow-2xl"
+            style={{
+              boxShadow: `0 0 48px ${packMeta.packGlow}, inset 0 0 24px rgba(255,255,255,0.9)`,
+              clipPath:
+                "polygon(0% 2%, 5% 0%, 10% 2%, 15% 0%, 20% 2%, 25% 0%, 30% 2%, 35% 0%, 40% 2%, 45% 0%, 50% 2%, 55% 0%, 60% 2%, 65% 0%, 70% 2%, 75% 0%, 80% 2%, 85% 0%, 90% 2%, 95% 0%, 100% 2%, 100% 98%, 95% 100%, 90% 98%, 85% 100%, 80% 98%, 75% 100%, 70% 98%, 65% 100%, 60% 98%, 55% 100%, 50% 98%, 45% 100%, 40% 98%, 35% 100%, 30% 98%, 25% 100%, 20% 98%, 15% 100%, 10% 98%, 5% 100%, 0% 98%)",
+            }}
+          >
+            {/* 银箔高光反光 */}
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/70 to-transparent opacity-80" />
+            <div className="relative z-10 flex flex-col items-center">
+              <div className="mb-3 flex h-16 w-12 -rotate-6 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-pink-500 text-2xl text-white shadow-lg">
+                ✦
+              </div>
+              <div className="text-base font-black tracking-tight text-stone-900">B站VUP ガチャ</div>
+              <div className="mt-1 text-[10px] font-bold tracking-widest text-stone-400">
+                MILKY 8TH EDITION
+              </div>
+            </div>
+          </div>
+
+          <p className="mt-8 animate-pulse text-xs font-bold tracking-widest text-white/85">
+            {isJa ? "タップして今すぐ開封..." : "点击屏幕立刻撕开卡包..."}
+          </p>
+        </div>
+      )}
+
+      {/* 顶部栏 */}
       <section className="mb-5 rounded-3xl border border-orange-200/70 bg-white/85 p-5 shadow-sm backdrop-blur-md dark:border-slate-700/60 dark:bg-slate-900/80">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -465,7 +716,7 @@ export default function BvGachaClient() {
           {isJa ? "VUPカードプールを読み込み中..." : "正在加载 B 站 VUP 卡池..."}
         </div>
       ) : tab === "draw" ? (
-        <section className="space-y-5">
+        <section className="space-y-6">
           <div className="rounded-3xl border border-orange-200/60 bg-gradient-to-br from-orange-50/80 via-white to-pink-50/70 p-6 text-center shadow-sm dark:border-slate-700 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
             <div className="mb-4 inline-flex flex-wrap items-center justify-center gap-2 text-[11px] text-stone-500 dark:text-slate-400">
               <span>SP {banner === "milky_up" ? "1.5%" : "0.3%"}</span>
@@ -481,21 +732,15 @@ export default function BvGachaClient() {
               <button
                 type="button"
                 onClick={() => handleDraw(1)}
-                disabled={isOpening || pool.length === 0}
+                disabled={packStage !== "idle" || pool.length === 0}
                 className="cursor-pointer rounded-2xl bg-gradient-to-r from-orange-500 to-pink-500 px-7 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-orange-500/25 transition hover:-translate-y-0.5 active:scale-95 disabled:opacity-50"
               >
-                {isOpening
-                  ? isJa
-                    ? "開封中..."
-                    : "撕开卡包中..."
-                  : isJa
-                    ? "🎴 無料で1回引く (+pt)"
-                    : "🎴 免费单抽 (+积分)"}
+                {isJa ? "🎴 無料で1回引く (+pt)" : "🎴 免费单抽 (+积分)"}
               </button>
               <button
                 type="button"
                 onClick={() => handleDraw(10)}
-                disabled={isOpening || save.points < TEN_PULL_COST}
+                disabled={packStage !== "idle" || save.points < TEN_PULL_COST}
                 className="cursor-pointer rounded-2xl border-2 border-amber-400 bg-amber-50 px-6 py-3.5 text-sm font-extrabold text-amber-800 shadow-sm transition hover:-translate-y-0.5 hover:bg-amber-100 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 dark:bg-amber-500/20 dark:text-amber-200"
               >
                 ✨ {isJa ? `10連ガチャ (${TEN_PULL_COST}pt / SR以上確定)` : `十连抽 (${TEN_PULL_COST}pt · 保底SR+)`}
@@ -522,67 +767,67 @@ export default function BvGachaClient() {
             )}
           </div>
 
-          {results.length > 0 && (
-            <div
-              className={`grid gap-3 ${
-                results.length === 1
-                  ? "mx-auto max-w-sm grid-cols-1"
-                  : "grid-cols-2 sm:grid-cols-3 md:grid-cols-5"
-              }`}
-            >
-              {results.map(({ card, isNew }, idx) => {
-                const meta = RARITY_META[card.rarity];
-                return (
-                  <div
-                    key={`${card.id}-${idx}`}
-                    className={`relative flex flex-col items-center rounded-2xl border p-4 text-center transition duration-300 hover:-translate-y-1 ${meta.cardBg} ${meta.border} ${meta.glow}`}
-                  >
-                    {isNew && (
-                      <span className="absolute top-2 right-2 rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                        NEW
-                      </span>
-                    )}
-                    <span className={`mb-2 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${meta.badge}`}>
-                      {meta.label}
-                    </span>
-                    <img
-                      src={card.face}
-                      alt={card.name}
-                      referrerPolicy="no-referrer"
-                      className="h-20 w-20 rounded-full border-2 border-white object-cover shadow-md"
-                    />
-                    <h3 className="mt-2.5 line-clamp-1 text-sm font-extrabold text-stone-900 dark:text-slate-100">
-                      {card.name}
-                    </h3>
-                    <div className="mt-0.5 font-mono text-xs text-stone-500 dark:text-slate-400">
-                      {fmtFans(card.fans)} {isJa ? "フォロワー" : "粉丝"}
-                    </div>
-                    {card.isSpecial && (
-                      <p className="mt-1.5 text-[11px] font-medium text-orange-600 dark:text-orange-300">
-                        {card.sign}
-                      </p>
-                    )}
-                    <div className="mt-2.5 flex items-center gap-2.5 text-[11px] font-semibold">
-                      <a
-                        href={`https://space.bilibili.com/${card.uid}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-0.5 text-orange-600 hover:underline dark:text-orange-400"
-                      >
-                        B站 <ExternalLink className="h-3 w-3" />
-                      </a>
-                      <a
-                        href={`https://danmakus.com/channel/${card.uid}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-0.5 text-sky-600 hover:underline dark:text-sky-400"
-                      >
-                        弹幕站 <ExternalLink className="h-3 w-3" />
-                      </a>
-                    </div>
-                  </div>
-                );
-              })}
+          {/* 单抽：大图实体 TCG 卡片 + 下方胶囊按钮与收藏爱心 */}
+          {results.length === 1 && (
+            <div className="mx-auto flex max-w-[320px] flex-col items-center">
+              <div className="w-full">
+                <TcgCard
+                  card={results[0].card}
+                  indexNo={cardById.get(results[0].card.id)?.no || 1}
+                  totalPool={pool.length}
+                  isNew={results[0].isNew}
+                  isJa={isJa}
+                />
+              </div>
+              <div className="mt-4 flex w-full items-center justify-center gap-2.5">
+                <a
+                  href={`https://space.bilibili.com/${results[0].card.uid}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-stone-100 px-5 py-2.5 text-xs font-bold text-stone-800 shadow-sm transition hover:bg-stone-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                >
+                  <span className="inline-block h-2.5 w-2.5 rounded-full bg-pink-500" />
+                  {isJa ? "チャンネルを見る" : "去 B 站主页"}
+                </a>
+                <a
+                  href={`https://danmakus.com/channel/${results[0].card.uid}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center justify-center rounded-full bg-sky-50 px-3.5 py-2.5 text-xs font-bold text-sky-600 shadow-sm transition hover:bg-sky-100 dark:bg-sky-900/40 dark:text-sky-300"
+                >
+                  弹幕站 ↗
+                </a>
+                <button
+                  type="button"
+                  onClick={() => toggleFavorite(results[0].card.id)}
+                  aria-label="Favorite"
+                  className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-stone-100 text-stone-600 shadow-sm transition hover:bg-rose-50 hover:text-rose-500 dark:bg-slate-800 dark:text-slate-300"
+                >
+                  <Heart
+                    className={`h-4 w-4 ${
+                      save.favorites?.[results[0].card.id] ? "fill-rose-500 text-rose-500" : ""
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 十连：紧凑 TCG 卡面网格，点击任意一张放大欣赏 3D 实体卡 */}
+          {results.length > 1 && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
+              {results.map(({ card, isNew }, idx) => (
+                <TcgCard
+                  key={`${card.id}-${idx}`}
+                  card={card}
+                  indexNo={cardById.get(card.id)?.no || idx + 1}
+                  totalPool={pool.length}
+                  isNew={isNew}
+                  isJa={isJa}
+                  compact
+                  onClick={() => setModalCard({ card, isNew })}
+                />
+              ))}
             </div>
           )}
         </section>
@@ -590,7 +835,7 @@ export default function BvGachaClient() {
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5 text-xs font-semibold">
-              {(["ALL", ...RARITY_ORDER] as const).map((r) => (
+              {(["ALL", "FAV", ...RARITY_ORDER] as const).map((r) => (
                 <button
                   key={r}
                   type="button"
@@ -601,7 +846,7 @@ export default function BvGachaClient() {
                       : "bg-white text-stone-600 dark:bg-slate-800 dark:text-slate-300"
                   }`}
                 >
-                  {r}
+                  {r === "FAV" ? "❤️ 收藏" : r}
                 </button>
               ))}
             </div>
@@ -633,36 +878,21 @@ export default function BvGachaClient() {
 
           {dexCards.length === 0 ? (
             <div className="rounded-3xl border border-stone-100 bg-white/80 p-10 text-center text-sm text-stone-400">
-              还没有解锁该稀有度的图鉴，快去抽几发试试手气吧！
+              还没有解锁该分类的图鉴，快去抽几发试试手气吧！
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-5">
-              {dexCards.map((card) => {
-                const meta = RARITY_META[card.rarity];
-                return (
-                  <a
-                    key={card.id}
-                    href={`https://space.bilibili.com/${card.uid}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={`flex flex-col items-center rounded-2xl border p-3 text-center transition hover:-translate-y-0.5 ${meta.cardBg} ${meta.border}`}
-                  >
-                    <span className={`mb-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.badge}`}>
-                      {card.rarity} · ×{save.owned[card.id]}
-                    </span>
-                    <img
-                      src={card.face}
-                      alt={card.name}
-                      referrerPolicy="no-referrer"
-                      className="h-14 w-14 rounded-full object-cover"
-                    />
-                    <div className="mt-2 line-clamp-1 text-xs font-bold text-stone-800 dark:text-slate-100">
-                      {card.name}
-                    </div>
-                    <div className="font-mono text-[11px] text-stone-500">{fmtFans(card.fans)}</div>
-                  </a>
-                );
-              })}
+              {dexCards.map((card) => (
+                <TcgCard
+                  key={card.id}
+                  card={card}
+                  indexNo={cardById.get(card.id)?.no || 1}
+                  totalPool={pool.length}
+                  isJa={isJa}
+                  compact
+                  onClick={() => setModalCard({ card })}
+                />
+              ))}
             </div>
           )}
         </section>
@@ -692,7 +922,10 @@ export default function BvGachaClient() {
                   key={card.id}
                   className="flex items-center justify-between gap-3 rounded-2xl border border-stone-200/80 bg-white/85 p-3 dark:border-slate-700 dark:bg-slate-900/75"
                 >
-                  <div className="flex min-w-0 items-center gap-3">
+                  <div
+                    onClick={() => setModalCard({ card })}
+                    className="flex min-w-0 cursor-pointer items-center gap-3"
+                  >
                     <img
                       src={card.face}
                       alt={card.name}
@@ -709,7 +942,7 @@ export default function BvGachaClient() {
                         </span>
                       </div>
                       <div className="mt-0.5 text-[11px] text-stone-500">
-                        UID {card.uid} · {fmtFans(card.fans)}粉 {own > 0 ? `· 已拥有×${own}` : ""}
+                        UID {card.uid} · {fmtFans(card.fans, false)}粉 {own > 0 ? `· 已拥有×${own}` : ""}
                       </div>
                     </div>
                   </div>
@@ -733,17 +966,22 @@ export default function BvGachaClient() {
           ) : (
             <div className="divide-y divide-stone-100 dark:divide-slate-800">
               {save.history.slice(0, 50).map((h, i) => {
-                const c = cardById.get(h.id);
-                if (!c) return null;
+                const entry = cardById.get(h.id);
+                if (!entry) return null;
+                const c = entry.card;
                 const meta = RARITY_META[c.rarity];
                 return (
-                  <div key={`${h.id}-${i}`} className="flex items-center justify-between py-2.5 text-xs">
+                  <div
+                    key={`${h.id}-${i}`}
+                    onClick={() => setModalCard({ card: c })}
+                    className="flex cursor-pointer items-center justify-between py-2.5 text-xs hover:bg-stone-50/60 dark:hover:bg-slate-800/40"
+                  >
                     <div className="flex items-center gap-2.5">
                       <span className={`rounded px-2 py-0.5 text-[10px] font-bold ${meta.badge}`}>
                         {c.rarity}
                       </span>
                       <span className="font-bold text-stone-800 dark:text-slate-100">{c.name}</span>
-                      <span className="text-stone-400">{fmtFans(c.fans)}粉</span>
+                      <span className="text-stone-400">{fmtFans(c.fans, false)}粉</span>
                     </div>
                     <span className="font-mono text-[11px] text-stone-400">
                       {new Date(h.at).toLocaleTimeString()}
@@ -754,6 +992,53 @@ export default function BvGachaClient() {
             </div>
           )}
         </section>
+      )}
+
+      {/* 点击十连/图鉴卡片时的大图 3D 实体卡详情弹窗 */}
+      {modalCard && (
+        <div
+          onClick={() => setModalCard(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+        >
+          <div onClick={(e) => e.stopPropagation()} className="relative w-full max-w-[320px]">
+            <button
+              type="button"
+              onClick={() => setModalCard(null)}
+              className="absolute -top-10 right-0 cursor-pointer rounded-full bg-white/15 p-1.5 text-white hover:bg-white/25"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <TcgCard
+              card={modalCard.card}
+              indexNo={cardById.get(modalCard.card.id)?.no || 1}
+              totalPool={pool.length}
+              isNew={modalCard.isNew}
+              isJa={isJa}
+            />
+            <div className="mt-4 flex items-center justify-center gap-2.5">
+              <a
+                href={`https://space.bilibili.com/${modalCard.card.uid}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-stone-900 shadow"
+              >
+                <ExternalLink className="h-3.5 w-3.5 text-pink-500" />
+                {isJa ? "チャンネルを見る" : "去 B 站主页"}
+              </a>
+              <button
+                type="button"
+                onClick={() => toggleFavorite(modalCard.card.id)}
+                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white text-stone-700 shadow"
+              >
+                <Heart
+                  className={`h-4 w-4 ${
+                    save.favorites?.[modalCard.card.id] ? "fill-rose-500 text-rose-500" : ""
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </main>
   );

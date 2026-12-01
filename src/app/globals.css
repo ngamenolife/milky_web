@@ -240,3 +240,8 @@ html.dark .border-milky-400,
 html.dark .border-milky-500 {
   border-color: rgba(251, 146, 60, 0.65) !important;
 }
+
+@keyframes gacha-shake{0%,100%{transform:rotate(0) scale(1)}20%{transform:rotate(-4deg) scale(1.03)}40%{transform:rotate(4deg) scale(1.05)}60%{transform:rotate(-3deg) scale(1.06)}80%{transform:rotate(3deg) scale(1.08)}}
+@keyframes gacha-ring{0%{transform:scale(0.6);opacity:0.9}100%{transform:scale(1.5);opacity:0}}
+.gacha-pack-shake{animation:gacha-shake 0.9s ease-in-out infinite}
+.gacha-ring{animation:gacha-ring 1.1s ease-out infinite}
