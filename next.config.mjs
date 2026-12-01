@@ -1,5 +1,5 @@
 /** @type {import("next").NextConfig} */
-const basePath = "/milky_web";
+const basePath = "";
 
 const nextConfig = {
   output: "export",
