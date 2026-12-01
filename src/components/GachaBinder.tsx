@@ -262,27 +262,43 @@ export default function GachaBinder({
                 <div
                   key={idx}
                   onClick={() => setPickingSlot(idx)}
-                  className={`group relative aspect-[3/4] cursor-pointer overflow-hidden rounded-xl bg-gradient-to-br p-[2.5px] shadow-md transition hover:-translate-y-0.5 hover:shadow-lg ${FRAME_CLS[card.rarity]}`}
+                  className={`gacha-holo-card gacha-r-${card.rarity} group relative aspect-[3/4] cursor-pointer overflow-hidden rounded-xl bg-gradient-to-br p-[3px] shadow-md transition hover:-translate-y-0.5 hover:shadow-xl ${FRAME_CLS[card.rarity]}`}
                 >
+                  <div className="gacha-foil pointer-events-none absolute inset-0 z-20 rounded-xl" />
+                  <div className="gacha-glint pointer-events-none absolute inset-0 z-20 rounded-xl" />
                   <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[9px] bg-white text-stone-900">
-                    <div className="relative flex-1 overflow-hidden bg-stone-100">
-                      <img
-                        src={card.face}
-                        alt={card.name}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                      />
-                      <span
-                        className={`absolute top-1 left-1 rounded font-black shadow ${BADGE_CLS[card.rarity]} ${
-                          isDense ? "px-1 py-0 text-[8px]" : "px-1.5 py-0.5 text-[10px]"
-                        }`}
-                      >
-                        {card.rarity}
-                      </span>
+                    {!isDense && (
+                      <div className="flex items-center justify-between gap-1 px-2 pt-1.5 pb-1">
+                        <span className="truncate text-[11px] font-extrabold text-stone-900">{card.name}</span>
+                        <span className={`shrink-0 rounded px-1 py-0.5 text-[9px] font-black ${BADGE_CLS[card.rarity]}`}>
+                          {card.rarity}
+                        </span>
+                      </div>
+                    )}
+                    <div className={`relative flex-1 overflow-hidden ${isDense ? "" : "px-2"}`}>
+                      <div className={`relative h-full w-full overflow-hidden bg-stone-100 ${isDense ? "" : "rounded border border-stone-200"}`}>
+                        <img
+                          src={card.face}
+                          alt={card.name}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        />
+                        {isDense && (
+                          <span className={`absolute top-0.5 left-0.5 rounded px-1 text-[8px] font-black shadow ${BADGE_CLS[card.rarity]}`}>
+                            {card.rarity}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     {!isDense && (
-                      <div className="truncate bg-white px-1.5 py-1 text-center text-[11px] font-bold text-stone-800">
-                        {card.name}
+                      <div className="px-2 pt-1 pb-1.5">
+                        <div className={`h-[1.5px] w-full rounded-full bg-gradient-to-r ${FRAME_CLS[card.rarity]}`} />
+                        <div className="mt-0.5 flex items-center justify-between text-[9px]">
+                          <span className="text-stone-400">粉丝</span>
+                          <span className="font-mono font-black text-stone-800">
+                            {card.fans >= 10000 ? `${(card.fans / 10000).toFixed(1)}万` : card.fans}
+                          </span>
+                        </div>
                       </div>
                     )}
                   </div>

@@ -58,6 +58,7 @@ const SB_GACHA_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/,
 const SB_GACHA_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 const TEN_PULL_COST = 100;
 const NOMINATE_COST = 500;
+const REQUEST_VUP_COST = 2000;
 const RARITY_ORDER: Rarity[] = ["SP", "LR", "UR", "SSR", "SR", "R", "N"];
 
 const RARITY_META: Record<
@@ -331,6 +332,19 @@ export default function BvGachaClient() {
   const handleRequestVup = async () => {
     const q = reqInput.trim();
     if (!q || reqLoading || !SB_GACHA_URL) return;
+    if (save.points < REQUEST_VUP_COST) {
+      setReqMsg(`❌ 积分不足，收录新 VUP 需要 ${REQUEST_VUP_COST} pt（还差 ${REQUEST_VUP_COST - save.points} pt）`);
+      return;
+    }
+    const uidMatch = q.match(/space\.bilibili\.com\/(\d+)/i)?.at(1) || (/^\d{1,16}$/.test(q) ? q : "");
+    const localHit = pool.find(
+      (x) => (uidMatch && x.uid === uidMatch) || x.name.toLowerCase() === q.toLowerCase()
+    );
+    if (localHit) {
+      setReqMsg(`ℹ️ [${localHit.rarity}] ${localHit.name} 已在卡池中，未扣除积分！`);
+      setModalCard({ card: localHit });
+      return;
+    }
     setReqLoading(true);
     setReqMsg("⏳ 正在向 B 站抓取数据并制作实体卡...");
     try {
@@ -341,19 +355,29 @@ export default function BvGachaClient() {
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok || !d?.ok || !d?.card) {
-        setReqMsg("❌ " + (d?.error || "抓取失败，请尝试直接粘贴 B 站 UID"));
+        setReqMsg("❌ " + (d?.error || "抓取失败，未扣除积分"));
       } else {
         const nc = d.card as VupCard;
-        setPool((prev) => {
-          const exists = prev.some((x) => x.id === nc.id);
-          return exists ? prev.map((x) => (x.id === nc.id ? nc : x)) : [nc, ...prev];
-        });
-        setReqInput("");
-        setReqMsg(`✅ 已成功收录 [${nc.rarity}] ${nc.name}（全站玩家现在都能抽到啦！）`);
-        setModalCard({ card: nc });
+        const dup = pool.find((x) => x.uid === nc.uid || x.id === nc.id);
+        if (dup) {
+          setReqMsg(`ℹ️ [${dup.rarity}] ${dup.name} 已在卡池中，未扣除积分！`);
+          setModalCard({ card: dup });
+        } else {
+          setPool((prev) => [nc, ...prev]);
+          const nextOwned = { ...save.owned, [nc.id]: (save.owned[nc.id] || 0) + 1 };
+          persistSave({
+            ...save,
+            points: Math.max(0, save.points - REQUEST_VUP_COST),
+            owned: nextOwned,
+          });
+          setReqInput("");
+          setReqMsg(`🎉 花费 ${REQUEST_VUP_COST} pt 成功收录 [${nc.rarity}] ${nc.name}！已赠予你 1 张并加入全站卡池！`);
+          setModalCard({ card: nc, isNew: true });
+          fireCelebration();
+        }
       }
     } catch {
-      setReqMsg("❌ 网络异常，请稍后再试");
+      setReqMsg("❌ 网络异常，未扣除积分，请稍后再试");
     } finally {
       setReqLoading(false);
     }
@@ -1109,11 +1133,11 @@ export default function BvGachaClient() {
               />
               <button
                 type="button"
-                disabled={reqLoading || !reqInput.trim()}
+                disabled={reqLoading || !reqInput.trim() || save.points < REQUEST_VUP_COST}
                 onClick={handleRequestVup}
                 className="cursor-pointer rounded-xl bg-gradient-to-r from-orange-500 to-pink-500 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:opacity-95 disabled:opacity-45"
               >
-                {reqLoading ? "抓取制卡中..." : "➕ 抓取收录成卡"}
+                {reqLoading ? "抓取制卡中..." : `➕ 收录成卡 (${REQUEST_VUP_COST}pt)`}
               </button>
             </div>
             {reqMsg && <div className="mt-2 text-xs font-semibold text-orange-700 dark:text-orange-300">{reqMsg}</div>}
