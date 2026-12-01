@@ -13,6 +13,7 @@ export default function TopNav() {
     { href: "/", label: t.navHome },
     { href: "/schedule", label: t.navSchedule },
     { href: "/feed", label: locale === "ja" ? "タイムライン" : "动态墙" },
+  { href: "/gacha", label: locale === "ja" ? "🎴 ガチャ" : "🎴 抽卡" },
     { href: "/about", label: t.navAbout },
   ];
 
