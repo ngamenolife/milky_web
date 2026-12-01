@@ -625,7 +625,7 @@ export default function BvGachaClient() {
       .slice(0, 5)
       .map((r) => `[${r.card.rarity}] ${r.card.name} (${fmtFans(r.card.fans, false)}粉)`)
       .join("\n");
-    const text = `🎴 我在 Milky 站 B站VUP抽卡机抽了 ${results.length} 发！（累计 ${save.totalDraws} 抽 / 图鉴 ${Object.keys(save.owned).length}/${pool.length}）\n${lines}\n👉 来试试能不能抽到你的推：https://ngamenolife.github.io/milky_web/gacha`;
+    const text = `🎴 我在 Milky 站 B站VUP抽卡机抽了 ${results.length} 发！（累计 ${save.totalDraws} 抽 / 图鉴 ${Object.keys(save.owned).length}/${pool.length}）\n${lines}\n👉 来试试能不能抽到你的推：https://milkyvtuber.space/gacha`;
     navigator.clipboard?.writeText(text).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);

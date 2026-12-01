@@ -78,7 +78,7 @@ export default function MilkyStatsStrip() {
             {isJa ? "大航海" : "舰长"} <b className="font-mono text-orange-600 dark:text-orange-400">{data.guards || "--"}</b>
           </span>
           <a
-            href="https://stats.milkyvtuber.live"
+            href="https://stats.milkyvtuber.space"
             target="_blank"
             rel="noopener noreferrer"
             className="rounded-lg bg-orange-500/10 px-2.5 py-1 font-semibold text-orange-600 transition hover:bg-orange-500/20 dark:text-orange-400"
