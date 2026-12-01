@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import TopNav from "@/components/TopNav";
 import { useLocale } from "@/components/LocaleProvider";
+import { playPackChargeSfx, playPackRevealSfx } from "@/lib/gachaSfx";
 
 type Rarity = "SP" | "LR" | "UR" | "SSR" | "SR" | "R" | "N";
 
@@ -311,6 +312,9 @@ export default function BvGachaClient() {
   const [pendingResults, setPendingResults] = useState<Array<{ card: VupCard; isNew: boolean }>>([]);
   const [modalCard, setModalCard] = useState<{ card: VupCard; isNew?: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [muted, setMuted] = useState(false);
+  useEffect(() => { try { setMuted(localStorage.getItem("milky_gacha_muted") === "1"); } catch {} }, []);
+  const toggleMute = () => setMuted((m) => { const n = !m; try { localStorage.setItem("milky_gacha_muted", n ? "1" : "0"); } catch {} return n; });
   const [searchQ, setSearchQ] = useState("");
   const [dexFilter, setDexFilter] = useState<Rarity | "ALL" | "FAV">("ALL");
   const [transferMsg, setTransferMsg] = useState("");
@@ -682,24 +686,19 @@ export default function BvGachaClient() {
 
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/75 to-transparent opacity-85" />
 
-            <div className="relative z-10 flex flex-col items-center">
-
-              <div className={`mb-3 flex h-16 w-12 -rotate-6 items-center justify-center rounded-xl text-2xl text-white shadow-lg ${packMeta.badge}`}>
-
-                {packRarity === "SP" ? "🎂" : "✦"}
-
+            <div className="relative z-10 flex flex-col items-center px-3 text-center">
+              <div className={`mb-3 flex h-20 w-24 items-center justify-center rounded-2xl shadow-lg ${packRarity === "SP" ? "bg-gradient-to-br from-orange-400 via-pink-500 to-amber-400" : "bg-gradient-to-br from-pink-500 to-sky-400"}`}>
+                <svg viewBox="0 0 64 56" className="h-14 w-16 text-white drop-shadow" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M18 6 L26 14 M46 6 L38 14" />
+                  <rect x="6" y="14" width="52" height="34" rx="9" fill="currentColor" fillOpacity="0.16" />
+                  <path d="M20 27 L25 30 L20 33 M44 27 L39 30 L44 33" />
+                  <path d="M27 37 Q32 41 37 37" />
+                </svg>
               </div>
-
-              <div className="text-base font-black tracking-tight text-stone-900">B站VUP ガチャ</div>
-
-              <div className="mt-1 text-[10px] font-bold tracking-widest text-stone-400">
-
-                {packRarity === "SP" ? "8TH ANNIVERSARY SP" : "MILKY 8TH EDITION"}
-
-              </div>
-
+              <div className="text-sm font-black tracking-tight text-stone-900">BILIBILI VUP</div>
+              <div className="mt-0.5 text-[11px] font-bold text-pink-500">{packRarity === "SP" ? "🎂 8周年限定橘猫包" : "小电视 VUP 盲盒"}</div>
+              <div className="mt-2 rounded-full bg-stone-900/10 px-2.5 py-0.5 font-mono text-[9px] font-bold tracking-widest text-stone-500">MILKY · 2233 EDITION</div>
             </div>
-
           </div>
 
           {/* 撕开瞬间全屏白金闪爆 */}
