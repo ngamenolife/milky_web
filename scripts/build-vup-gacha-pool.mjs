@@ -175,6 +175,89 @@ async function fetchMilkyLiveCard() {
   return { face, fans, name, sign };
 }
 
+
+
+// 必收 B 站经典顶流与头部 VUP 名单（实拉 B 站官方实时粉丝数与头像，绝不遗漏）
+
+const MUST_HAVE_UIDS = [
+
+  "282994", "11073", "672328094", "672346917", "672353429", "672342685",
+
+  "401315430", "1265680561", "434334701", "7706705", "386900246", "316381099",
+
+  "1437582453", "198297", "1950658", "2132180406", "1669777785", "1778026586",
+
+  "1900141897", "1217754423", "477332594", "698029620", "349991143", "472747194",
+
+  "487550002", "1660392980", "745493", "15641218", "1795147802", "1875044092",
+
+  "2142762", "80387576", "375504219", "1321065"
+
+];
+
+async function fetchMustHaveVups() {
+
+  console.log("🌟 正在实拉 " + MUST_HAVE_UIDS.length + " 位 B 站经典头部 VUP 真实数据...");
+
+  const results = [];
+
+  for (const uid of MUST_HAVE_UIDS) {
+
+    try {
+
+      const res = await fetch("https://api.bilibili.com/x/web-interface/card?mid=" + uid, {
+
+        headers: { "User-Agent": UA, Referer: "https://space.bilibili.com/" },
+
+        signal: AbortSignal.timeout(6000),
+
+      });
+
+      if (!res.ok) continue;
+
+      const j = await res.json();
+
+      const card = j?.data?.card;
+
+      const fans = Number(j?.data?.follower || card?.fans || 0);
+
+      if (!card?.name || fans <= 0) continue;
+
+      results.push({
+
+        id: "vup-" + uid,
+
+        uid,
+
+        name: String(card.name).trim(),
+
+        face: cleanFace(card.face),
+
+        fans,
+
+        room: 0,
+
+        guard: 0,
+
+        sign: String(card.sign || "").replace(/\s+/g, " ").trim().slice(0, 60),
+
+        rarity: getRarity(fans),
+
+      });
+
+    } catch {}
+
+    await new Promise((r) => setTimeout(r, 120));
+
+  }
+
+  console.log("✅ 成功实拉头部 VUP:", results.length, "位");
+
+  return results;
+
+}
+
+
 async function main() {
   fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });
 
@@ -190,6 +273,10 @@ async function main() {
   }
 
   // 按稀有度分层抽样，总卡池 ~2000 张（加载快、覆盖全）
+  const mustHave = await fetchMustHaveVups();
+  const byUid = new Map(cards.map((x) => [x.uid, x]));
+  for (const m of mustHave) byUid.set(m.uid, m);
+  cards = [...byUid.values()];
   const buckets = { LR: [], UR: [], SSR: [], SR: [], R: [], N: [] };
   for (const c of cards) {
     if (c.uid === "410741448") continue;
