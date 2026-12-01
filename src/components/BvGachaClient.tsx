@@ -192,14 +192,15 @@ function TcgCard({
       onClick={onClick}
       onMouseMove={onMove}
       onMouseLeave={resetTilt}
-      style={{
-        transform: `perspective(900px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(${tilt.active ? 1.02 : 1})`,
-        transition: tilt.active ? "transform 80ms ease-out" : "transform 320ms cubic-bezier(0.22,1,0.36,1)",
-      }}
-      className={`relative select-none rounded-[20px] bg-gradient-to-br p-[5px] shadow-xl ${meta.frame} ${
+      style={({ "--gx": `${tilt.gx}%`, "--gy": `${tilt.gy}%`, transform: `perspective(900px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(${tilt.active ? 1.02 : 1})`,
+        transition: tilt.active ? "transform 80ms ease-out" : "transform 320ms cubic-bezier(0.22,1,0.36,1)", } as React.CSSProperties)}
+      className={`gacha-holo-card gacha-r-${card.rarity} relative select-none rounded-[20px] bg-gradient-to-br p-[5px] shadow-xl ${meta.frame} ${
         onClick ? "cursor-pointer" : ""
       }`}
     >
+      {/* 宝可梦级稀有度全息层 */}
+      <div className="gacha-foil pointer-events-none absolute inset-0 z-20 rounded-[20px]" />
+      <div className="gacha-glint pointer-events-none absolute inset-0 z-20 rounded-[20px]" />
       {/* 全息反光层 */}
       <div
         className="pointer-events-none absolute inset-0 z-20 rounded-[20px] transition-opacity duration-200"
@@ -494,7 +495,8 @@ export default function BvGachaClient() {
     setPendingResults(drawn);
     setPackRarity(bestRarity);
     setPackStage("charging");
-    packTimerRef.current = window.setTimeout(() => finishPackReveal(drawn), 1050);
+    const durMap: Record<Rarity, number> = { N: 650, R: 700, SR: 950, SSR: 1300, UR: 1650, LR: 1900, SP: 2100 };
+    packTimerRef.current = window.setTimeout(() => finishPackReveal(drawn), durMap[bestRarity] || 1000);
   };
 
   const toggleFavorite = (cardId: string) => {
@@ -588,47 +590,134 @@ export default function BvGachaClient() {
       <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-50" />
       <TopNav />
 
-      {/* 全屏实体卡包过场动画（1:1 还原参考图 2） */}
+      {/* 全屏实体卡包过场动画（7 档稀有度阶梯演出） */}
+
       {packStage !== "idle" && (
+
         <div
+
           onClick={() => finishPackReveal(pendingResults)}
-          className={`fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center bg-gradient-to-br ${packMeta.packBg} transition-opacity duration-200 ${
+
+          className={`gacha-stage-${packRarity} fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center overflow-hidden bg-gradient-to-br ${packMeta.packBg} transition-opacity duration-200 ${
+
             packStage === "burst" ? "opacity-0" : "opacity-100"
+
           }`}
+
         >
-          {/* 扩散光环 */}
-          <div className="gacha-ring pointer-events-none absolute h-[420px] w-[420px] rounded-full border-2 border-white/25" />
-          <div
-            className="gacha-ring pointer-events-none absolute h-[640px] w-[640px] rounded-full border border-white/15"
-            style={{ animationDelay: "0.25s" }}
-          />
+
+          {/* SSR 以上：全屏旋转圣光射线 */}
+
+          {["SSR", "UR", "LR", "SP"].includes(packRarity) && (
+
+            <div className="gacha-sunburst pointer-events-none absolute h-[140vmax] w-[140vmax] opacity-80" />
+
+          )}
+
+          {/* LR / SP 顶配：双层反向圣光射线 */}
+
+          {["LR", "SP"].includes(packRarity) && (
+
+            <div className="gacha-sunburst-rev pointer-events-none absolute h-[120vmax] w-[120vmax] opacity-90" />
+
+          )}
+
+          {/* 扩散光环（越高稀有度越多层） */}
+
+          <div className="gacha-ring pointer-events-none absolute h-[380px] w-[380px] rounded-full border-2 border-white/30" />
+
+          {["SR", "SSR", "UR", "LR", "SP"].includes(packRarity) && (
+
+            <div className="gacha-ring pointer-events-none absolute h-[580px] w-[580px] rounded-full border-2 border-white/20" style={{ animationDelay: "0.22s" }} />
+
+          )}
+
+          {["UR", "LR", "SP"].includes(packRarity) && (
+
+            <div className="gacha-ring pointer-events-none absolute h-[780px] w-[780px] rounded-full border-2 border-amber-200/40" style={{ animationDelay: "0.42s" }} />
+
+          )}
+
+          {/* 高稀有度预告大字 */}
+
+          {["SSR", "UR", "LR", "SP"].includes(packRarity) && (
+
+            <div className="gacha-banner-pop relative z-20 mb-6 rounded-full border border-white/40 bg-black/30 px-5 py-1.5 text-sm font-black tracking-widest text-white shadow-lg backdrop-blur-md">
+
+              {packRarity === "SP"
+
+                ? "🎂 SP · 8周年限定橘猫降临！"
+
+                : packRarity === "LR"
+
+                  ? "⚡ LR · 传说级 VUP 降临！"
+
+                  : packRarity === "UR"
+
+                    ? "🌈 UR · 彩光升格爆发！"
+
+                    : "✨ SSR · 耀金闪耀！"}
+
+            </div>
+
+          )}
 
           {/* 实体银白卡包 */}
+
           <div
-            className="gacha-pack-shake relative flex h-[320px] w-[196px] flex-col items-center justify-center rounded-sm bg-gradient-to-br from-white via-slate-100 to-slate-200 shadow-2xl"
+
+            className="gacha-pack-box relative z-10 flex h-[320px] w-[196px] flex-col items-center justify-center rounded-sm bg-gradient-to-br from-white via-slate-100 to-slate-200 shadow-2xl"
+
             style={{
-              boxShadow: `0 0 48px ${packMeta.packGlow}, inset 0 0 24px rgba(255,255,255,0.9)`,
+
+              boxShadow: `0 0 ${["LR", "SP"].includes(packRarity) ? "90px" : "48px"} ${packMeta.packGlow}, inset 0 0 24px rgba(255,255,255,0.9)`,
+
               clipPath:
+
                 "polygon(0% 2%, 5% 0%, 10% 2%, 15% 0%, 20% 2%, 25% 0%, 30% 2%, 35% 0%, 40% 2%, 45% 0%, 50% 2%, 55% 0%, 60% 2%, 65% 0%, 70% 2%, 75% 0%, 80% 2%, 85% 0%, 90% 2%, 95% 0%, 100% 2%, 100% 98%, 95% 100%, 90% 98%, 85% 100%, 80% 98%, 75% 100%, 70% 98%, 65% 100%, 60% 98%, 55% 100%, 50% 98%, 45% 100%, 40% 98%, 35% 100%, 30% 98%, 25% 100%, 20% 98%, 15% 100%, 10% 98%, 5% 100%, 0% 98%)",
+
             }}
+
           >
-            {/* 银箔高光反光 */}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/70 to-transparent opacity-80" />
+
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/75 to-transparent opacity-85" />
+
             <div className="relative z-10 flex flex-col items-center">
-              <div className="mb-3 flex h-16 w-12 -rotate-6 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-pink-500 text-2xl text-white shadow-lg">
-                ✦
+
+              <div className={`mb-3 flex h-16 w-12 -rotate-6 items-center justify-center rounded-xl text-2xl text-white shadow-lg ${packMeta.badge}`}>
+
+                {packRarity === "SP" ? "🎂" : "✦"}
+
               </div>
+
               <div className="text-base font-black tracking-tight text-stone-900">B站VUP ガチャ</div>
+
               <div className="mt-1 text-[10px] font-bold tracking-widest text-stone-400">
-                MILKY 8TH EDITION
+
+                {packRarity === "SP" ? "8TH ANNIVERSARY SP" : "MILKY 8TH EDITION"}
+
               </div>
+
             </div>
+
           </div>
 
-          <p className="mt-8 animate-pulse text-xs font-bold tracking-widest text-white/85">
+          {/* 撕开瞬间全屏白金闪爆 */}
+
+          {packStage === "burst" && (
+
+            <div className="pointer-events-none fixed inset-0 z-30 bg-white/90" />
+
+          )}
+
+          <p className="relative z-20 mt-8 animate-pulse text-xs font-bold tracking-widest text-white/85">
+
             {isJa ? "タップして今すぐ開封..." : "点击屏幕立刻撕开卡包..."}
+
           </p>
+
         </div>
+
       )}
 
       {/* 顶部栏 */}
