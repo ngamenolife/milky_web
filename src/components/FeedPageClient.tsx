@@ -37,7 +37,6 @@ function formatTime(iso: string, isJa: boolean) {
 export default function FeedPageClient() {
   const { locale } = useLocale();
   const isJa = locale === "ja";
-
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -48,42 +47,93 @@ export default function FeedPageClient() {
   const [query, setQuery] = useState("");
   const [previewImg, setPreviewImg] = useState<string | null>(null);
 
-  const loadPosts = useCallback(async () => {
-    if (!SUPABASE_URL || !SUPABASE_KEY) {
-      setError(isJa ? "Supabase 未設定のため読み込めません。" : "未配置 Supabase，无法加载动态。");
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/social_posts?select=*&order=published_at.desc&limit=80`,
-        {
-          headers: {
-            apikey: SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
-          },
-          cache: "no-store",
+  const loadPosts = useCallback(
+    async (silent = false) => {
+      if (!SUPABASE_URL || !SUPABASE_KEY) {
+        setError(isJa ? "Supabase 未設定のため読み込めません。" : "未配置 Supabase，无法加载动态。");
+        setLoading(false);
+        return;
+      }
+      if (!silent) setLoading(true);
+      setError("");
+      try {
+        const res = await fetch(
+          `${SUPABASE_URL}/rest/v1/social_posts?select=*&order=published_at.desc&limit=80`,
+          {
+            headers: {
+              apikey: SUPABASE_KEY,
+              Authorization: `Bearer ${SUPABASE_KEY}`,
+            },
+            cache: "no-store",
+          }
+        );
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as SocialPost[];
+        setPosts(Array.isArray(data) ? data : []);
+      } catch (err) {
+        if (!silent) {
+          setError(
+            isJa
+              ? "読み込みに失敗しました。しばらくしてから再試行してください。"
+              : "动态加载失败，请稍后点击刷新重试。"
+          );
         }
-      );
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as SocialPost[];
-      setPosts(Array.isArray(data) ? data : []);
-    } catch (err) {
-      setError(
-        isJa
-          ? "読み込みに失敗しました。しばらくしてから再試行してください。"
-          : "动态加载失败，请稍后点击刷新重试。"
-      );
-      console.error(err);
+        console.error(err);
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [isJa]
+  );
+
+  // 点击「刷新动态」：先调用 sync-feed 云函数抓最新 B站 + X，再刷新列表
+  const handleSyncAndReload = useCallback(async () => {
+    if (syncing) return;
+    setSyncing(true);
+    setSyncMsg(isJa ? "最新投稿を同期中..." : "正在实时同步 B 站与 X 最新动态...");
+    try {
+      if (SUPABASE_URL) {
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/sync-feed`, {
+          method: "POST",
+          signal: AbortSignal.timeout(15000),
+        });
+        if (res.ok) {
+          const d = await res.json().catch(() => ({}));
+          if (d?.cached) {
+            setSyncMsg(
+              isJa
+                ? `直近に同期済みです（${d.retryAfterSec || 60}秒後に再同期可）`
+                : `刚刚已同步过（${d.retryAfterSec || 60} 秒冷却中），已刷新列表`
+            );
+          } else {
+            const added = Number(d?.added || 0);
+            setSyncMsg(
+              isJa
+                ? added > 0
+                  ? `✅ 同期完了！新着 ${added} 件を取得しました`
+                  : "✅ 同期完了（新着なし・最新状態です）"
+                : added > 0
+                  ? `✅ 同步成功！新增 ${added} 条最新动态`
+                  : "✅ 同步完成，当前已是最新动态"
+            );
+          }
+        } else {
+          setSyncMsg(isJa ? "リストを再読み込みしました" : "已重新拉取云端动态列表");
+        }
+      }
+    } catch {
+      setSyncMsg(isJa ? "リストを再読み込みしました" : "已重新拉取云端动态列表");
     } finally {
-      setLoading(false);
+      await loadPosts(true);
+      setSyncing(false);
     }
-  }, [isJa]);
+  }, [isJa, loadPosts, syncing]);
 
   useEffect(() => {
     loadPosts();
+    // 页面打开时每 60 秒自动静默刷新一次列表
+    const timer = setInterval(() => loadPosts(true), 60_000);
+    return () => clearInterval(timer);
   }, [loadPosts]);
 
   const filtered = useMemo(() => {
@@ -99,7 +149,6 @@ export default function FeedPageClient() {
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
       <TopNav />
-
       <section className="mb-6 rounded-3xl border border-orange-100 bg-white/90 p-5 shadow-sm backdrop-blur-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -113,15 +162,24 @@ export default function FeedPageClient() {
                 : "自动汇总 Milky 的 B 站动态与 X (@MilkyVtuber) 推文，按时间倒序排列"}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={loadPosts}
-            disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2 text-xs font-semibold text-orange-700 transition hover:bg-orange-100 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            {isJa ? "更新" : "刷新动态"}
-          </button>
+          <div className="flex flex-col items-end gap-1">
+            <button
+              type="button"
+              onClick={handleSyncAndReload}
+              disabled={loading || syncing}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2 text-xs font-semibold text-orange-700 transition hover:bg-orange-100 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading || syncing ? "animate-spin" : ""}`} />
+              {syncing
+                ? isJa
+                  ? "同期中..."
+                  : "同步中..."
+                : isJa
+                  ? "最新に更新"
+                  : "刷新动态"}
+            </button>
+            {syncMsg && <span className="text-[11px] text-orange-600">{syncMsg}</span>}
+          </div>
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
@@ -185,7 +243,7 @@ export default function FeedPageClient() {
         <div className="rounded-3xl border border-stone-100 bg-white p-10 text-center text-sm text-stone-400">
           {isJa
             ? "まだ表示できる投稿がありません（自動同期後に表示されます）"
-            : "暂无符合条件的动态（触发一次 GitHub Actions 同步后就会显示）"}
+            : "暂无符合条件的动态（点击右上角刷新动态即可同步）"}
         </div>
       ) : (
         <div className="space-y-4">
@@ -216,7 +274,6 @@ export default function FeedPageClient() {
                       {formatTime(post.published_at, isJa)}
                     </time>
                   </div>
-
                   <a
                     href={post.url}
                     target="_blank"

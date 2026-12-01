@@ -222,15 +222,15 @@ async function fetchTwitterPosts() {
   }
 
   const feedsToTry = [
-    ...(X_RSS_URL ? [{ name: "自定义 X_RSS_URL", url: X_RSS_URL, host: "" }] : []),
     ...FREE_X_FEEDS,
+    ...(X_RSS_URL ? [{ name: "自定义 X_RSS_URL", url: X_RSS_URL, host: "" }] : []),
   ];
 
   for (const feed of feedsToTry) {
     try {
       const res = await fetch(feed.url, {
         headers: {
-          "User-Agent": UA,
+          "User-Agent": "MilkyPortalRSS/1.0 (+https://milkyvtuber.live)",
           Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml, */*",
         },
         signal: AbortSignal.timeout(15000),
