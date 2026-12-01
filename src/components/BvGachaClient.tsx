@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import TopNav from "@/components/TopNav";
+import GachaBinder from "@/components/GachaBinder";
 import { useLocale } from "@/components/LocaleProvider";
 import { playPackChargeSfx, playPackRevealSfx, playPingSfx } from "@/lib/gachaSfx";
 
@@ -47,10 +48,14 @@ interface GachaSave {
   totalDraws: number;
   owned: Record<string, number>;
   favorites?: Record<string, boolean>;
+  binderUnlocked?: string[];
+  binderSlots?: Record<string, Record<number, string>>;
   history: Array<{ id: string; at: number }>;
 }
 
 const SAVE_KEY = "milky_bv_gacha_save_v1";
+const SB_GACHA_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "");
+const SB_GACHA_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 const TEN_PULL_COST = 100;
 const NOMINATE_COST = 500;
 const RARITY_ORDER: Rarity[] = ["SP", "LR", "UR", "SSR", "SR", "R", "N"];
@@ -304,7 +309,7 @@ export default function BvGachaClient() {
   const [pool, setPool] = useState<VupCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState<"milky_up" | "standard">("milky_up");
-  const [tab, setTab] = useState<"draw" | "dex" | "history" | "search">("draw");
+  const [tab, setTab] = useState<"draw" | "binder" | "dex" | "history" | "search">("draw");
   const [save, setSave] = useState<GachaSave>(emptySave);
   const [results, setResults] = useState<Array<{ card: VupCard; isNew: boolean }>>([]);
   const [packStage, setPackStage] = useState<"idle" | "charging" | "burst">("idle");
@@ -319,6 +324,40 @@ export default function BvGachaClient() {
   const [dexFilter, setDexFilter] = useState<Rarity | "ALL" | "FAV">("ALL");
   const [transferMsg, setTransferMsg] = useState("");
   const [importCode, setImportCode] = useState("");
+  const [reqInput, setReqInput] = useState("");
+  const [reqLoading, setReqLoading] = useState(false);
+  const [reqMsg, setReqMsg] = useState("");
+
+  const handleRequestVup = async () => {
+    const q = reqInput.trim();
+    if (!q || reqLoading || !SB_GACHA_URL) return;
+    setReqLoading(true);
+    setReqMsg("⏳ 正在向 B 站抓取数据并制作实体卡...");
+    try {
+      const res = await fetch(`${SB_GACHA_URL}/functions/v1/add-vup`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: q }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d?.ok || !d?.card) {
+        setReqMsg("❌ " + (d?.error || "抓取失败，请尝试直接粘贴 B 站 UID"));
+      } else {
+        const nc = d.card as VupCard;
+        setPool((prev) => {
+          const exists = prev.some((x) => x.id === nc.id);
+          return exists ? prev.map((x) => (x.id === nc.id ? nc : x)) : [nc, ...prev];
+        });
+        setReqInput("");
+        setReqMsg(`✅ 已成功收录 [${nc.rarity}] ${nc.name}（全站玩家现在都能抽到啦！）`);
+        setModalCard({ card: nc });
+      }
+    } catch {
+      setReqMsg("❌ 网络异常，请稍后再试");
+    } finally {
+      setReqLoading(false);
+    }
+  };
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const packTimerRef = useRef<number | null>(null);
 
@@ -330,7 +369,26 @@ export default function BvGachaClient() {
     fetch(`${prefix}/data/bv-gacha-pool.json`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d: PoolPayload | null) => {
-        if (d?.cards && Array.isArray(d.cards)) setPool(d.cards);
+        const baseCards: VupCard[] = d?.cards && Array.isArray(d.cards) ? d.cards : [];
+        if (SB_GACHA_URL && SB_GACHA_KEY) {
+          fetch(`${SB_GACHA_URL}/rest/v1/custom_vups?select=*`, {
+            headers: { apikey: SB_GACHA_KEY, Authorization: `Bearer ${SB_GACHA_KEY}` },
+          })
+            .then((r) => (r.ok ? r.json() : []))
+            .then((rows) => {
+              if (!Array.isArray(rows) || rows.length === 0) { setPool(baseCards); return; }
+              const map = new Map(baseCards.map((x) => [x.id, x]));
+              for (const r of rows) {
+                if (!r?.uid || !r?.name) continue;
+                const id = `vup-${r.uid}`;
+                map.set(id, { id, uid: String(r.uid), name: String(r.name), face: String(r.face || ""), fans: Number(r.fans || 0), room: Number(r.room || 0), sign: String(r.sign || ""), rarity: (r.rarity || "N") as Rarity });
+              }
+              setPool([...map.values()]);
+            })
+            .catch(() => setPool(baseCards));
+        } else {
+          setPool(baseCards);
+        }
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -781,6 +839,7 @@ export default function BvGachaClient() {
             {(
               [
                 { id: "draw", icon: Sparkles, label: isJa ? "ガチャ" : "抽卡" },
+                { id: "binder", icon: BookOpen, label: isJa ? "バインダー" : "卡册" },
                 { id: "dex", icon: BookOpen, label: isJa ? "図鑑" : "图鉴" },
                 { id: "search", icon: Search, label: isJa ? "この人いる？/指名" : "查人 / 天井指名" },
                 { id: "history", icon: History, label: isJa ? "履歴" : "记录" },
@@ -924,6 +983,35 @@ export default function BvGachaClient() {
             </div>
           )}
         </section>
+      ) : tab === "binder" ? (
+        <GachaBinder
+          pool={pool}
+          owned={save.owned}
+          points={save.points}
+          unlocked={save.binderUnlocked || ["3x3"]}
+          slotsMap={save.binderSlots || {}}
+          isJa={isJa}
+          muted={muted}
+          onUnlock={(tierId, cost) => {
+            if (save.points < cost) return;
+            const prev = save.binderUnlocked || ["3x3"];
+            persistSave({
+              ...save,
+              points: save.points - cost,
+              binderUnlocked: prev.includes(tierId) ? prev : [...prev, tierId],
+            });
+          }}
+          onUpdateSlots={(tierId, nextSlots) => {
+            persistSave({
+              ...save,
+              binderSlots: { ...(save.binderSlots || {}), [tierId]: nextSlots },
+            });
+          }}
+          onInspectCard={(card) => {
+            const full = cardById.get(card.id)?.card;
+            if (full) setModalCard({ card: full });
+          }}
+        />
       ) : tab === "dex" ? (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1004,6 +1092,31 @@ export default function BvGachaClient() {
             <div className="text-xs text-stone-500 dark:text-slate-400">
               🎯 天井指名需 <b>{NOMINATE_COST} pt</b>（当前 {save.points} pt）
             </div>
+          </div>
+
+          {/* 请求收录不在池子里的 VUP 成卡 */}
+          <div className="rounded-2xl border border-orange-200/80 bg-orange-50/60 p-4 dark:border-orange-500/30 dark:bg-orange-950/20">
+            <div className="mb-2 text-xs font-bold text-orange-800 dark:text-orange-300">
+              ✨ 没找到你的推？输入 B 站 UID / 空间链接 / 昵称，实时抓取并做成实体卡收录进全站卡池！
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                value={reqInput}
+                onChange={(e) => setReqInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleRequestVup()}
+                placeholder="例如：410741448 或 https://space.bilibili.com/410741448 或 VUP昵称"
+                className="min-w-[220px] flex-1 rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs outline-none focus:border-orange-400 dark:border-slate-700 dark:bg-slate-800"
+              />
+              <button
+                type="button"
+                disabled={reqLoading || !reqInput.trim()}
+                onClick={handleRequestVup}
+                className="cursor-pointer rounded-xl bg-gradient-to-r from-orange-500 to-pink-500 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:opacity-95 disabled:opacity-45"
+              >
+                {reqLoading ? "抓取制卡中..." : "➕ 抓取收录成卡"}
+              </button>
+            </div>
+            {reqMsg && <div className="mt-2 text-xs font-semibold text-orange-700 dark:text-orange-300">{reqMsg}</div>}
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
