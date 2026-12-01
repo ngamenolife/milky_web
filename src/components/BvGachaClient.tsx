@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import TopNav from "@/components/TopNav";
 import { useLocale } from "@/components/LocaleProvider";
-import { playPackChargeSfx, playPackRevealSfx } from "@/lib/gachaSfx";
+import { playPackChargeSfx, playPackRevealSfx, playPingSfx } from "@/lib/gachaSfx";
 
 type Rarity = "SP" | "LR" | "UR" | "SSR" | "SR" | "R" | "N";
 
@@ -314,7 +314,7 @@ export default function BvGachaClient() {
   const [copied, setCopied] = useState(false);
   const [muted, setMuted] = useState(false);
   useEffect(() => { try { setMuted(localStorage.getItem("milky_gacha_muted") === "1"); } catch {} }, []);
-  const toggleMute = () => setMuted((m) => { const n = !m; try { localStorage.setItem("milky_gacha_muted", n ? "1" : "0"); } catch {} return n; });
+  const toggleMute = () => setMuted((m) => { const n = !m; try { localStorage.setItem("milky_gacha_muted", n ? "1" : "0"); } catch {} if (!n) playPingSfx(); return n; });
   const [searchQ, setSearchQ] = useState("");
   const [dexFilter, setDexFilter] = useState<Rarity | "ALL" | "FAV">("ALL");
   const [transferMsg, setTransferMsg] = useState("");
@@ -453,6 +453,8 @@ export default function BvGachaClient() {
   const finishPackReveal = useCallback(
     (drawn: Array<{ card: VupCard; isNew: boolean }>) => {
       if (packTimerRef.current) window.clearTimeout(packTimerRef.current);
+      const topR = drawn.reduce<Rarity>((b, cur) => (RARITY_ORDER.indexOf(cur.card.rarity) < RARITY_ORDER.indexOf(b) ? cur.card.rarity : b), "N");
+      playPackRevealSfx(topR, muted);
       setPackStage("burst");
       window.setTimeout(() => {
         setResults(drawn);
@@ -462,7 +464,7 @@ export default function BvGachaClient() {
         }
       }, 220);
     },
-    [fireCelebration]
+    [fireCelebration, muted]
   );
 
   const handleDraw = (count: 1 | 10) => {
@@ -499,6 +501,7 @@ export default function BvGachaClient() {
     setPendingResults(drawn);
     setPackRarity(bestRarity);
     setPackStage("charging");
+    playPackChargeSfx(bestRarity, muted);
     const durMap: Record<Rarity, number> = { N: 650, R: 700, SR: 950, SSR: 1300, UR: 1650, LR: 1900, SP: 2100 };
     packTimerRef.current = window.setTimeout(() => finishPackReveal(drawn), durMap[bestRarity] || 1000);
   };
@@ -527,6 +530,7 @@ export default function BvGachaClient() {
     setPendingResults(drawn);
     setPackRarity(card.rarity);
     setPackStage("charging");
+    playPackChargeSfx(card.rarity, muted);
     packTimerRef.current = window.setTimeout(() => finishPackReveal(drawn), 900);
   };
 
@@ -743,6 +747,7 @@ export default function BvGachaClient() {
             <span className="rounded-xl bg-stone-100 px-3 py-1.5 font-semibold text-stone-700 dark:bg-slate-800 dark:text-slate-200">
               🎲 {save.totalDraws} {isJa ? "回" : "抽"}
             </span>
+            <button type="button" onClick={toggleMute} className="cursor-pointer rounded-xl bg-stone-100 px-2.5 py-1.5 font-semibold text-stone-700 transition hover:bg-orange-100 dark:bg-slate-800 dark:text-slate-200" title="音效开关">{muted ? "🔇" : "🔊"}</button>
           </div>
         </div>
 
