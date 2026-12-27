@@ -1,6 +1,14 @@
 import type { Rarity } from "@/lib/gachaConfig";
 import { computeVupRadarStats, deriveTalentTags } from "@/lib/gachaStats";
 import type { VupCard } from "@/lib/gachaTypes";
+import {
+  SKILL_BY_ID,
+  computeTalentCombatModifiers,
+  getDefaultSkillLoadout,
+  type CardBuildProfile,
+  type RolledTalent,
+  type UnitSkillLoadout,
+} from "@/lib/gachaTalents";
 
 /** 3 人小队总费用上限（借鉴《虚环》天平赛 / 中继空间费用池，防止无脑塞 3 张 SP/LR） */
 export const PVP_MAX_TEAM_COST = 12;
@@ -310,6 +318,12 @@ export interface PvpUnit {
   talentTags: string[];
   style: TacticalStyle;
   adjacentMindCards: MindCardId[];
+  skills: UnitSkillLoadout;
+  talents: RolledTalent[];
+  talentBonusPct: number;
+  destiny?: string;
+  voiceRoot?: string;
+  origin?: string;
 }
 
 export interface PvpTeamSnapshot {
@@ -342,6 +356,9 @@ export interface BattleEvent {
   playerUlt: number; // 0..100
   enemyUlt: number; // 0..100
   mindCardTrigger?: { name: string; count: number; max: number };
+  skillName?: string;
+  skillSlot?: "ultimate" | "active" | "passive";
+  healValue?: number;
 }
 
 export interface RoundSummary {
@@ -386,6 +403,8 @@ export interface BattleState {
   enemyUlt: number;
   playerDebuff: number;
   enemyDebuff: number;
+  playerUnyieldingUsed?: boolean;
+  enemyUnyieldingUsed?: boolean;
   playerPoints: number;
   enemyPoints: number;
   rounds: RoundSummary[];
@@ -448,7 +467,8 @@ export function buildPvpUnit(
   card: VupCard,
   copies = 1,
   style: TacticalStyle = "zhongjian",
-  adjacentMindCards: MindCardId[] = []
+  adjacentMindCards: MindCardId[] = [],
+  buildProfile?: CardBuildProfile
 ): PvpUnit {
   const stars = getCardStars(copies);
   const starMult = 1 + (stars - 1) * 0.03;
@@ -506,6 +526,15 @@ export function buildPvpUnit(
   pairs.sort((a, b) => stats[b[0]] - stats[a[0]]);
   const mechanic = pairs[0][1];
   const talentTags = deriveTalentTags(card, radar).map((t) => t.label);
+  const skills = buildProfile?.skills ?? getDefaultSkillLoadout(card.id);
+  const talents = buildProfile?.talents ?? [];
+  const tMod = computeTalentCombatModifiers(talents);
+
+  // 词条面板修正（硬性封顶 <= 15%，保持 PVP 公平竞技）
+  if (tMod.breakPct > 0) stats.break = Math.round(stats.break * (1 + tMod.breakPct / 100));
+  if (tMod.guardPct > 0) stats.guard = Math.round(stats.guard * (1 + tMod.guardPct / 100));
+  if (tMod.critPct > 0) stats.crit = Math.round(stats.crit * (1 + tMod.critPct / 100));
+  if (tMod.evadePct > 0) stats.evade = Math.round(stats.evade * (1 + tMod.evadePct / 100));
 
   return {
     card,
@@ -517,6 +546,12 @@ export function buildPvpUnit(
     talentTags,
     style,
     adjacentMindCards,
+    skills,
+    talents,
+    talentBonusPct: tMod.totalEffectivePct,
+    destiny: buildProfile?.destiny,
+    voiceRoot: buildProfile?.voiceRoot,
+    origin: buildProfile?.origin,
   };
 }
 
@@ -554,7 +589,8 @@ export function buildTeamSnapshot(
   protocols: ProtocolId[],
   tendency?: AiTendency,
   styles: TacticalStyle[] = ["pojun", "zhongjian", "tanlang"],
-  mindCards: Record<string, MindCardId> = DEFAULT_MIND_CARDS
+  mindCards: Record<string, MindCardId> = DEFAULT_MIND_CARDS,
+  buildProfiles?: Record<string, CardBuildProfile>
 ): PvpTeamSnapshot {
   const cleanProtocols = [...new Set(protocols)].slice(0, PVP_MAX_PROTOCOLS);
   const units = cards.slice(0, PVP_TEAM_SIZE).map((c, idx) => {
@@ -564,7 +600,7 @@ export function buildTeamSnapshot(
         adj.push(mindCards[slot.slotId]);
       }
     }
-    return buildPvpUnit(c, ownedMap[c.id] || 1, styles[idx] || "zhongjian", adj);
+    return buildPvpUnit(c, ownedMap[c.id] || 1, styles[idx] || "zhongjian", adj, buildProfiles?.[c.id]);
   });
 
   const totalCost = units.reduce((acc, u) => acc + u.cost, 0);
@@ -772,6 +808,8 @@ export function resolveBattleRound(prev: BattleState, playerStrategy: PvpStrateg
   let enemyUlt = prev.enemyUlt;
   let playerDebuff = prev.playerDebuff;
   let enemyDebuff = prev.enemyDebuff;
+  let playerUnyieldingUsed = Boolean(prev.playerUnyieldingUsed);
+  let enemyUnyieldingUsed = Boolean(prev.enemyUnyieldingUsed);
   let timeSec = 55;
 
   const contributions: Record<string, UnitContribution> = {};
@@ -840,6 +878,48 @@ export function resolveBattleRound(prev: BattleState, playerStrategy: PvpStrateg
     enemy: { damage: 0, shield: 0, combo: 0, pressure: clashWinner === "enemy" ? 180 : 0 },
   };
 
+  // 回合开场被动技触发（抢先一手 / 铁粉护体）
+  prev.playerTeam.units.forEach((u, idx) => {
+    const pas = SKILL_BY_ID[u.skills?.passive];
+    if (!pas) return;
+    if (pas.id === "pas_first_move") {
+      playerUlt = Math.min(100, playerUlt + (pas.qiGain ?? 20));
+      pushEv({
+        type: "SKILL",
+        side: "player",
+        actorIndex: idx,
+        actorName: u.card.name,
+        skillName: pas.name,
+        skillSlot: "passive",
+        text: `${u.card.name} 触发被动【${pas.name}】先手积攒 +1 格气机`,
+      });
+    } else if (pas.id === "pas_iron_fans") {
+      const sh = pas.shieldGain ?? 140;
+      playerShield += sh;
+      metrics.player.shield += sh;
+      pushEv({
+        type: "SHIELD",
+        side: "player",
+        actorIndex: idx,
+        actorName: u.card.name,
+        skillName: pas.name,
+        skillSlot: "passive",
+        value: sh,
+        text: `${u.card.name} 触发被动【${pas.name}】为全队套上 ${sh} 同接护盾`,
+      });
+    }
+  });
+  prev.enemyTeam.units.forEach((u) => {
+    const pas = SKILL_BY_ID[u.skills?.passive];
+    if (!pas) return;
+    if (pas.id === "pas_first_move") enemyUlt = Math.min(100, enemyUlt + (pas.qiGain ?? 20));
+    else if (pas.id === "pas_iron_fans") {
+      const sh = pas.shieldGain ?? 140;
+      enemyShield += sh;
+      metrics.enemy.shield += sh;
+    }
+  });
+
   if (clashWinner === "player" && playerStrategy === "guard") {
     playerShield += 220;
     metrics.player.shield += 220;
@@ -882,34 +962,73 @@ export function resolveBattleRound(prev: BattleState, playerStrategy: PvpStrateg
       act.unit.adjacentMindCards.includes("burn_boats") &&
       (isPlayer ? playerHp < prev.playerTeam.maxHp * 0.55 : enemyHp < prev.enemyTeam.maxHp * 0.55);
 
-    // 充能递增，满 100% 触发大招特写！
-    const ultChargeGain =
+    const tMod = computeTalentCombatModifiers(act.unit.talents);
+    const passiveDef = SKILL_BY_ID[act.unit.skills?.passive];
+    const ultDef = SKILL_BY_ID[act.unit.skills?.ultimate];
+    const activeSkillId = act.unit.skills?.actives?.[(round + act.unitIndex) % 2];
+    const activeDef = activeSkillId ? SKILL_BY_ID[activeSkillId] : undefined;
+
+    // 气机充能（5 格 = 100%），满格触发本命技 ULTIMATE 特写！
+    const baseQiGain =
       (act.unit.style === "tanlang" ? 28 : 22) +
-      (act.unit.adjacentMindCards.includes("chain_tempo") ? 8 : 0);
+      (act.unit.adjacentMindCards.includes("chain_tempo") ? 8 : 0) +
+      (passiveDef?.id === "pas_danmaku_charge" ? (passiveDef.qiGain ?? 10) : 0) +
+      (!act.isFollowUp && activeDef?.qiGain ? activeDef.qiGain : 0);
+    const ultChargeGain = Math.round(baseQiGain * (1 + tMod.ultSpeedPct / 100));
+
     let isUlt = false;
     if (!act.isFollowUp) {
       if (isPlayer) {
         playerUlt = Math.min(100, playerUlt + ultChargeGain);
         if (playerUlt >= 100) {
           isUlt = true;
-          playerUlt = 0;
+          playerUlt = ultDef?.qiGain ?? 0;
         }
       } else {
         enemyUlt = Math.min(100, enemyUlt + ultChargeGain);
         if (enemyUlt >= 100) {
           isUlt = true;
-          enemyUlt = 0;
+          enemyUlt = ultDef?.qiGain ?? 0;
         }
       }
+    } else if (passiveDef?.id === "pas_chain_resonance") {
+      if (isPlayer) playerUlt = Math.min(100, playerUlt + 8);
+      else enemyUlt = Math.min(100, enemyUlt + 8);
     }
 
+    const activeSkill = isUlt ? ultDef : activeDef;
     const baseAtk =
       act.unit.stats[myStrategy] * 1.45 +
       (act.unit.stats.break + act.unit.stats.crit) * 0.42;
 
+    const myHpRatio = isPlayer
+      ? playerHp / Math.max(1, prev.playerTeam.maxHp)
+      : enemyHp / Math.max(1, prev.enemyTeam.maxHp);
+    const enemyShieldNow = isPlayer ? enemyShield : playerShield;
+
+    let skillDmgFactor = 1.0;
+    if (isUlt) {
+      skillDmgFactor =
+        ultDef?.id === "ult_comeback_ace" && myHpRatio < 0.55
+          ? 2.05
+          : (ultDef?.dmgMult ?? 1.65);
+    } else if (act.isFollowUp) {
+      skillDmgFactor = myTeam.protocols.includes("chain_link") ? 0.68 : 0.58;
+    } else if (activeDef) {
+      skillDmgFactor =
+        activeDef.id === "act_mic_snatch" && enemyShieldNow <= 0
+          ? 1.26
+          : (activeDef.dmgMult ?? 1.0);
+    }
+
+    const passiveDmgMult =
+      (passiveDef?.id === "pas_underdog_fury" && myHpRatio < 0.6 ? 1.14 : 1.0) *
+      (passiveDef?.id === "pas_lucky_crit" && rng() < 0.24 ? 1.28 : 1.0);
+
     const dmgMult =
       (myWonClash ? 1.15 : 0.96) *
-      (isUlt ? 1.65 : act.isFollowUp ? (myTeam.protocols.includes("chain_link") ? 0.68 : 0.58) : 1.0) *
+      skillDmgFactor *
+      passiveDmgMult *
       (myLastStand ? 1.2 : 1.0) *
       (hasBurnBoats ? 1.22 : 1.0) *
       (1 + (isPlayer ? enemyDebuff : playerDebuff) * 0.08) *
@@ -917,11 +1036,43 @@ export function resolveBattleRound(prev: BattleState, playerStrategy: PvpStrateg
 
     const rawDmg = Math.max(85, Math.round(baseAtk * dmgMult));
 
-    let pierceRatio = 0;
+    let pierceRatio = tMod.penPct / 100;
     if (act.unit.mechanic === "burst" || act.unit.style === "pojun") pierceRatio += 0.3;
     if (myTeam.protocols.includes("shield_breaker")) pierceRatio += 0.3;
     if (myStrategy === "break" && myWonClash) pierceRatio += 0.2;
-    pierceRatio = Math.min(0.75, pierceRatio);
+    if (activeSkill?.penBonus) pierceRatio += activeSkill.penBonus;
+    if (passiveDef?.penBonus) pierceRatio += passiveDef.penBonus;
+    pierceRatio = Math.min(0.8, pierceRatio);
+
+    // 主动技/本命技附加效果：撕盾、回盾、回血
+    if (!act.isFollowUp && activeSkill?.stripShield) {
+      const strip = activeSkill.stripShield;
+      if (isPlayer) {
+        enemyShield = Math.max(0, enemyShield - strip);
+        metrics.player.pressure += strip;
+      } else {
+        playerShield = Math.max(0, playerShield - strip);
+        metrics.enemy.pressure += strip;
+      }
+    }
+    let skillHeal = 0;
+    if (!act.isFollowUp && activeSkill?.healGain) {
+      skillHeal = activeSkill.healGain;
+      if (isPlayer) playerHp = Math.min(prev.playerTeam.maxHp, playerHp + skillHeal);
+      else enemyHp = Math.min(prev.enemyTeam.maxHp, enemyHp + skillHeal);
+    }
+    if (!act.isFollowUp && activeSkill?.shieldGain) {
+      const shGain = Math.round(activeSkill.shieldGain * (1 + tMod.shieldPct / 100));
+      if (isPlayer) {
+        playerShield += shGain;
+        metrics.player.shield += shGain;
+        const contrib = contributions[act.unit.card.id];
+        if (contrib) contrib.shield += shGain;
+      } else {
+        enemyShield += shGain;
+        metrics.enemy.shield += shGain;
+      }
+    }
 
     let targetShield = isPlayer ? enemyShield : playerShield;
     const shieldable = Math.round(rawDmg * (1 - pierceRatio));
@@ -952,20 +1103,42 @@ export function resolveBattleRound(prev: BattleState, playerStrategy: PvpStrateg
       mindCardTrigger = { name: "天使舞步", count: angelStepCounter, max: 3 };
     }
 
+    const skillTitle = isUlt
+      ? (ultDef?.name ?? "终极演武大招")
+      : act.isFollowUp
+        ? "连协追击"
+        : (activeDef?.name ?? "普攻连击");
+
     pushEv({
       type: isUlt ? "ULTIMATE" : act.isFollowUp ? "FOLLOW_UP" : "SKILL",
       side: act.side,
       actorIndex: act.unitIndex,
       actorName: act.unit.card.name,
+      skillName: skillTitle,
+      skillSlot: isUlt ? "ultimate" : "active",
       value: rawDmg,
       absorbed,
+      healValue: skillHeal > 0 ? skillHeal : undefined,
       mindCardTrigger,
       text: isUlt
-        ? `🌟 ${act.unit.card.name} 释放【终极演武大招】造成 ${rawDmg} 爆发伤害！`
-        : `${act.unit.card.name}${act.isFollowUp ? "【连协追击】" : ""}出击造成 ${rawDmg} 伤害${
+        ? `🌟 ${act.unit.card.name} 释放本命技【${skillTitle}】造成 ${rawDmg} 爆发伤害！${
+            skillHeal > 0 ? `（回复 ${skillHeal} 同接）` : ""
+          }`
+        : `${act.unit.card.name} 施放【${skillTitle}】造成 ${rawDmg} 伤害${
             absorbed > 0 ? `（护盾吸收 ${absorbed}）` : ""
-          }`,
+          }${skillHeal > 0 ? ` · 回血 +${skillHeal}` : ""}`,
     });
+
+    // 本命技/主动技强制追加连协追击
+    if (!act.isFollowUp && activeSkill?.extraFollowUp && act.chainDepth < 1) {
+      queue.unshift({
+        side: act.side,
+        unitIndex: act.unitIndex,
+        unit: act.unit,
+        isFollowUp: true,
+        chainDepth: act.chainDepth + 1,
+      });
+    }
 
     if (!act.isFollowUp) {
       if (act.unit.mechanic === "shield") {
@@ -1025,6 +1198,33 @@ export function resolveBattleRound(prev: BattleState, playerStrategy: PvpStrateg
           });
         }
       }
+    }
+
+    if (enemyHp <= 0 && !enemyUnyieldingUsed && prev.enemyTeam.units.some((u) => u.skills?.passive === "pas_unyielding")) {
+      enemyUnyieldingUsed = true;
+      enemyHp = 260;
+      pushEv({
+        type: "SHIELD",
+        side: "enemy",
+        actorIndex: 0,
+        skillName: "不屈意志",
+        skillSlot: "passive",
+        healValue: 260,
+        text: "💖 敌方触发被动【不屈意志】锁血保命并反回 260 同接！",
+      });
+    }
+    if (playerHp <= 0 && !playerUnyieldingUsed && prev.playerTeam.units.some((u) => u.skills?.passive === "pas_unyielding")) {
+      playerUnyieldingUsed = true;
+      playerHp = 260;
+      pushEv({
+        type: "SHIELD",
+        side: "player",
+        actorIndex: 0,
+        skillName: "不屈意志",
+        skillSlot: "passive",
+        healValue: 260,
+        text: "💖 我方触发被动【不屈意志】锁血保命并反回 260 同接！",
+      });
     }
 
     if (enemyHp <= 0) {
@@ -1155,6 +1355,8 @@ export function resolveBattleRound(prev: BattleState, playerStrategy: PvpStrateg
     enemyUlt,
     playerDebuff,
     enemyDebuff,
+    playerUnyieldingUsed,
+    enemyUnyieldingUsed,
     playerPoints,
     enemyPoints,
     rounds,

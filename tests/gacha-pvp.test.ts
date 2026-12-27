@@ -147,3 +147,68 @@ describe("XuHuan-inspired 3v3 VUP PVP Engine & Numerical Balance", () => {
     expect(res.save?.pvpProtocols.length).toBeGreaterThan(0);
   });
 });
+
+import {
+  COMBINATION_STATS,
+  TALENT_POOL,
+  TALENT_TIER_ORDER,
+  computeTalentCombatModifiers,
+  rollCardBuildProfile,
+  rollTalentReforge,
+  validateSkillLoadout,
+} from "../src/lib/gachaTalents";
+
+describe("百亿天赋池 · 术法自由搭配 · 洗练升阶系统", () => {
+  it("天赋池恰好 264 条且不重复，组合总数超过 300 亿", () => {
+    expect(TALENT_POOL.length).toBe(264);
+    expect(new Set(TALENT_POOL.map((t) => t.id)).size).toBe(264);
+    expect(new Set(TALENT_POOL.map((t) => t.name)).size).toBe(264);
+    expect(COMBINATION_STATS.tripleCombos).toBe(3031864);
+    expect(COMBINATION_STATS.totalCombinations).toBeGreaterThan(30_000_000_000);
+  });
+
+  it("每张卡抽出的 3 条天赋互不重复，且正确标注朱砂新/重复与粉尘奖励", () => {
+    const r1 = rollCardBuildProfile("vup_test_1", 12345, []);
+    expect(r1.profile.talents.length).toBe(3);
+    const ids1 = r1.profile.talents.map((t) => t.talentId);
+    expect(new Set(ids1).size).toBe(3);
+    expect(r1.newTalentIds.length).toBe(3);
+    expect(r1.dustReward).toBe(450);
+
+    // 同一批天赋已被收录后再抽，重复词条标 isNew=false
+    const r2 = rollCardBuildProfile("vup_test_1", 12345, ids1);
+    expect(r2.newTalentIds.length).toBe(0);
+    expect(r2.profile.talents.every((t) => t.isNew === false)).toBe(true);
+    expect(r2.dustReward).toBe(120);
+  });
+
+  it("术法搭配强制保持 1 本命 + 2 条不重复主动 + 1 被动", () => {
+    const fixed = validateSkillLoadout({
+      ultimate: "ult_armor_breaker",
+      actives: ["act_high_meme", "act_high_meme"],
+      passive: "pas_unyielding",
+    });
+    expect(fixed.ultimate).toBe("ult_armor_breaker");
+    expect(fixed.actives[0]).toBe("act_high_meme");
+    expect(fixed.actives[1]).not.toBe("act_high_meme");
+    expect(fixed.passive).toBe("pas_unyielding");
+  });
+
+  it("凡品洗练多次能稳定升至灵品，且单卡 PVP 词条总加成硬性封顶 15%", () => {
+    let upgraded = 0;
+    for (let i = 1; i <= 100; i++) {
+      const res = rollTalentReforge(0, { talentId: "t_001", tier: "N" }, ["t_002", "t_003"], i * 997, []);
+      if (res.tierDelta === 1 && res.newTalent.tier === "R") upgraded += 1;
+    }
+    expect(upgraded).toBeGreaterThan(25);
+    expect(upgraded).toBeLessThan(65);
+
+    // 即使三条全是仙品 SP 词条，PVP 总增益也严格封顶 <= 15%
+    const maxMod = computeTalentCombatModifiers([
+      { talentId: "t_001", tier: TALENT_TIER_ORDER[4] },
+      { talentId: "t_002", tier: TALENT_TIER_ORDER[4] },
+      { talentId: "t_003", tier: TALENT_TIER_ORDER[4] },
+    ]);
+    expect(maxMod.totalEffectivePct).toBeLessThanOrEqual(15);
+  });
+});

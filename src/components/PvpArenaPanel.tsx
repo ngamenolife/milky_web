@@ -14,6 +14,13 @@ import type { VupCard } from "@/lib/gachaTypes";
 import type { ValidatedGachaSave } from "@/lib/gachaSafety";
 import { sanitizeFaceUrl } from "@/lib/gachaSafety";
 import { HAS_SUPABASE_CONFIG, SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabaseEnv";
+import PvpBuildStudio from "@/components/PvpBuildStudio";
+import {
+  createInitialCodexState,
+  loadTalentCodex,
+  saveTalentCodex,
+  type TalentCodexState,
+} from "@/lib/gachaTalents";
 import {
   AI_TENDENCY_META,
   CORE_BOX_SLOTS,
@@ -99,6 +106,16 @@ export function PvpArenaPanel({
 
   const [unitStyles, setUnitStyles] = useState<TacticalStyle[]>(["pojun", "zhongjian", "tanlang"]);
   const [mindCards, setMindCards] = useState<Record<string, MindCardId>>({ ...DEFAULT_MIND_CARDS });
+  const [codex, setCodex] = useState<TalentCodexState>(() => createInitialCodexState());
+
+  useEffect(() => {
+    setCodex(loadTalentCodex());
+  }, []);
+
+  const handleUpdateCodex = (next: TalentCodexState) => {
+    setCodex(next);
+    saveTalentCodex(next);
+  };
   const [selectedProtocols, setSelectedProtocols] = useState<ProtocolId[]>(() => {
     const validSet = new Set(PVP_PROTOCOLS.map((p) => p.id));
     const saved = save.pvpProtocols.filter((p): p is ProtocolId => validSet.has(p as ProtocolId));
@@ -143,9 +160,10 @@ export function PvpArenaPanel({
       selectedProtocols,
       undefined,
       unitStyles,
-      mindCards
+      mindCards,
+      codex.profiles
     );
-  }, [costCheck.ok, displayName, save.pvpRating, selectedCards, save.owned, selectedProtocols, unitStyles, mindCards]);
+  }, [costCheck.ok, displayName, save.pvpRating, selectedCards, save.owned, selectedProtocols, unitStyles, mindCards, codex.profiles]);
 
   const tier = getPvpTier(save.pvpRating);
 
@@ -624,6 +642,17 @@ export function PvpArenaPanel({
             </div>
           </div>
 
+          {/* 术法自由搭配（1本命+2主动+1被动）+ 264天赋洗练升阶 + 见闻册 */}
+          {selectedCards.length > 0 && (
+            <div className="lg:col-span-12">
+              <PvpBuildStudio
+                squadCards={selectedCards}
+                codex={codex}
+                onUpdateCodex={handleUpdateCodex}
+              />
+            </div>
+          )}
+
           {/* 右：选手池 */}
           <div className="rounded-3xl border border-stone-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900 lg:col-span-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -920,7 +949,17 @@ export function PvpArenaPanel({
                         ? `🪽 ${currentEv.mindCardTrigger.name} (${currentEv.mindCardTrigger.count}/${currentEv.mindCardTrigger.max})`
                         : "⚡ 我方大招充能"}
                     </span>
-                    <span className="font-mono">{currentEv.playerUlt}%</span>
+                    <span className="flex items-center gap-1 font-mono">
+                      {[0, 1, 2, 3, 4].map((pip) => (
+                        <span
+                          key={pip}
+                          className={`inline-block h-2 w-2 rounded-full ${
+                            currentEv.playerUlt >= (pip + 1) * 20 ? "bg-amber-300 shadow" : "bg-white/20"
+                          }`}
+                        />
+                      ))}
+                      <span className="ml-1">{Math.min(5, Math.floor(currentEv.playerUlt / 20))}/5</span>
+                    </span>
                   </div>
                   <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/15">
                     <div
@@ -962,7 +1001,17 @@ export function PvpArenaPanel({
                 <div className="col-span-4 rounded-2xl border border-rose-400/30 bg-black/40 p-2.5">
                   <div className="flex items-center justify-between text-[11px] font-bold text-rose-300">
                     <span>🔥 敌方大招充能</span>
-                    <span className="font-mono">{currentEv.enemyUlt}%</span>
+                    <span className="flex items-center gap-1 font-mono">
+                      {[0, 1, 2, 3, 4].map((pip) => (
+                        <span
+                          key={pip}
+                          className={`inline-block h-2 w-2 rounded-full ${
+                            currentEv.enemyUlt >= (pip + 1) * 20 ? "bg-rose-400 shadow" : "bg-white/20"
+                          }`}
+                        />
+                      ))}
+                      <span className="ml-1">{Math.min(5, Math.floor(currentEv.enemyUlt / 20))}/5</span>
+                    </span>
                   </div>
                   <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/15">
                     <div
