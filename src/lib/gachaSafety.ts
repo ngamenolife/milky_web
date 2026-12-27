@@ -63,6 +63,16 @@ export interface ValidatedGachaSave {
   streakRewardClaimedDay: string;
   nextMilestoneLevel: number;
   updatedAt: number;
+  /** 第 3 部分新增：每张卡首次获得时间戳（ms） */
+  firstObtainedAt: Record<string, number>;
+  /** 第 3 部分新增：通过送卡码受赠获得的卡片集合（禁止二次送礼） */
+  giftedCards: Record<string, boolean>;
+  /** 第 3 部分新增：已解锁奖杯 ID -> 解锁时间戳（ms） */
+  trophiesUnlocked: Record<string, number>;
+  /** 第 3 部分新增：奖杯进度累计计数器 */
+  trophyCounters: Record<string, number>;
+  /** 第 3 部分新增：近 24 小时领卡时间戳日志（前端快速展示，服务端二次硬校验） */
+  giftClaimLog: number[];
 }
 
 export interface ImportValidationResult {
@@ -105,6 +115,11 @@ export function createEmptyGachaSave(nowMs = Date.now(), anonId = ""): Validated
     streakRewardClaimedDay: "",
     nextMilestoneLevel: GACHA_CONFIG.MILESTONE_STEP,
     updatedAt: nowMs,
+    firstObtainedAt: {},
+    giftedCards: {},
+    trophiesUnlocked: {},
+    trophyCounters: {},
+    giftClaimLog: [],
   };
 }
 
@@ -352,6 +367,77 @@ export function validateSaveObject(parsed: unknown): ImportValidationResult {
         .slice(0, 12)
     : [];
 
+  // 第 3 部分新增字段清洗（无缝兼容 v1 / v2 旧存档）
+  const cleanFirstObtained: Record<string, number> = {};
+  if (isPlainRecord(parsed.firstObtainedAt)) {
+    for (const [k, v] of Object.entries(parsed.firstObtainedAt)) {
+      if (
+        typeof k === "string" &&
+        k.length > 0 &&
+        k.length <= 64 &&
+        typeof v === "number" &&
+        Number.isFinite(v) &&
+        v > 0
+      ) {
+        cleanFirstObtained[k] = Math.min(4_102_444_800_000, Math.floor(v));
+      }
+    }
+  }
+  // 从旧存档 history 中回填缺失的首次抽到时间
+  for (let i = cleanHistory.length - 1; i >= 0; i--) {
+    const h = cleanHistory[i];
+    if (cleanOwned[h.id] && !cleanFirstObtained[h.id]) {
+      cleanFirstObtained[h.id] = h.at;
+    }
+  }
+
+  const cleanGifted: Record<string, boolean> = {};
+  if (isPlainRecord(parsed.giftedCards)) {
+    for (const [k, v] of Object.entries(parsed.giftedCards)) {
+      if (typeof k === "string" && k.length > 0 && k.length <= 64 && v === true) {
+        cleanGifted[k] = true;
+      }
+    }
+  }
+
+  const cleanTrophies: Record<string, number> = {};
+  if (isPlainRecord(parsed.trophiesUnlocked)) {
+    for (const [k, v] of Object.entries(parsed.trophiesUnlocked)) {
+      if (
+        typeof k === "string" &&
+        k.length > 0 &&
+        k.length <= 48 &&
+        typeof v === "number" &&
+        Number.isFinite(v) &&
+        v > 0
+      ) {
+        cleanTrophies[k] = Math.min(4_102_444_800_000, Math.floor(v));
+      }
+    }
+  }
+
+  const cleanCounters: Record<string, number> = {};
+  if (isPlainRecord(parsed.trophyCounters)) {
+    for (const [k, v] of Object.entries(parsed.trophyCounters)) {
+      if (
+        typeof k === "string" &&
+        k.length > 0 &&
+        k.length <= 48 &&
+        typeof v === "number" &&
+        Number.isFinite(v) &&
+        v >= 0
+      ) {
+        cleanCounters[k] = Math.min(100_000_000, Math.floor(v));
+      }
+    }
+  }
+
+  const cleanGiftClaimLog = Array.isArray(parsed.giftClaimLog)
+    ? parsed.giftClaimLog
+        .filter((x): x is number => typeof x === "number" && Number.isFinite(x) && x > 0)
+        .slice(-30)
+    : [];
+
   const save: ValidatedGachaSave = {
     version: 2,
     anonId: typeof parsed.anonId === "string" ? sanitizeDisplayText(parsed.anonId, 64) : "",
@@ -391,6 +477,11 @@ export function validateSaveObject(parsed: unknown): ImportValidationResult {
       GACHA_CONFIG.MAX_LEVEL + 10
     ),
     updatedAt: clampInt(parsed.updatedAt, nowMs, 0, 4_102_444_800_000),
+    firstObtainedAt: cleanFirstObtained,
+    giftedCards: cleanGifted,
+    trophiesUnlocked: cleanTrophies,
+    trophyCounters: cleanCounters,
+    giftClaimLog: cleanGiftClaimLog,
   };
 
   return {

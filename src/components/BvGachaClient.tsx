@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Award,
   BookOpen,
   Check,
   Copy,
@@ -11,6 +12,7 @@ import {
   Gift,
   Heart,
   History,
+  ImageDown,
   Lock,
   Package,
   RotateCcw,
@@ -23,6 +25,10 @@ import {
   X,
 } from "lucide-react";
 import TopNav from "@/components/TopNav";
+import TcgCard from "@/components/TcgCard";
+import CardDetailModal from "@/components/CardDetailModal";
+import GiftPanel from "@/components/GiftPanel";
+import TrophyPanel from "@/components/TrophyPanel";
 import GachaBinder from "@/components/GachaBinder";
 import GachaShopPanel from "@/components/GachaShopPanel";
 import PackOpeningStage, { type RitualRevealItem } from "@/components/PackOpeningStage";
@@ -76,27 +82,12 @@ import {
   type ValidatedGachaSave,
   validateSaveObject,
 } from "@/lib/gachaSafety";
-
-interface VupCard {
-  id: string;
-  uid: string;
-  name: string;
-  face: string;
-  fans: number;
-  room: number;
-  guard?: number;
-  sign?: string;
-  rarity: Rarity;
-  isSpecial?: boolean;
-  isMilky?: boolean;
-}
-
-interface PoolPayload {
-  updatedAt: string;
-  total: number;
-  stats: Record<string, number>;
-  cards: VupCard[];
-}
+import { fmtFans, type PoolPayload, RARITY_META, type VupCard } from "@/lib/gachaTypes";
+import { buildPoolAnalyticsIndex, getCardAnalytics } from "@/lib/gachaStats";
+import { computeLuckIndex } from "@/lib/gachaLuck";
+import { evaluateTrophies, getTimeSlotBit } from "@/lib/gachaTrophies";
+import { extractGiftCodeFromText, reportCardDrawsToCloud } from "@/lib/gachaGift";
+import { renderDrawSummaryPng, triggerCanvasDownload } from "@/lib/gachaCanvas";
 
 type GachaSave = ValidatedGachaSave;
 type DrawnResult = RitualRevealItem<VupCard>;
@@ -105,97 +96,6 @@ const SAVE_KEY = "milky_bv_gacha_save_v1";
 const TEN_PULL_COST = GACHA_CONFIG.TEN_PULL_COST;
 const NOMINATE_COST = GACHA_CONFIG.NOMINATE_COST;
 const REQUEST_VUP_COST = GACHA_CONFIG.REQUEST_VUP_COST;
-
-const RARITY_META: Record<
-  Rarity,
-  {
-    label: string;
-    frame: string;
-    badge: string;
-    line: string;
-    footer: string;
-    packBg: string;
-    packGlow: string;
-    ptBonus: number;
-  }
-> = {
-  SP: {
-    label: "SP",
-    frame: "from-orange-400 via-pink-500 to-amber-400",
-    badge: "bg-gradient-to-br from-orange-500 via-pink-500 to-amber-400 text-white",
-    line: "bg-gradient-to-r from-orange-400 via-pink-500 to-amber-400",
-    footer: "bg-gradient-to-r from-orange-500 via-pink-500 to-amber-500 text-white",
-    packBg: "from-orange-500 via-pink-600 to-amber-600",
-    packGlow: "rgba(249,115,22,0.85)",
-    ptBonus: 88,
-  },
-  LR: {
-    label: "LR",
-    frame: "from-rose-500 via-fuchsia-500 to-indigo-500",
-    badge: "bg-gradient-to-br from-rose-500 via-fuchsia-500 to-indigo-500 text-white",
-    line: "bg-gradient-to-r from-rose-500 via-fuchsia-500 to-indigo-500",
-    footer: "bg-gradient-to-r from-rose-500 via-fuchsia-600 to-indigo-600 text-white",
-    packBg: "from-rose-600 via-fuchsia-700 to-indigo-900",
-    packGlow: "rgba(217,70,239,0.85)",
-    ptBonus: 50,
-  },
-  UR: {
-    label: "UR",
-    frame: "from-amber-400 via-orange-500 to-rose-500",
-    badge: "bg-gradient-to-br from-amber-400 to-rose-500 text-white",
-    line: "bg-gradient-to-r from-amber-400 to-rose-500",
-    footer: "bg-gradient-to-r from-amber-500 to-rose-500 text-white",
-    packBg: "from-amber-500 via-orange-600 to-rose-800",
-    packGlow: "rgba(245,158,11,0.8)",
-    ptBonus: 30,
-  },
-  SSR: {
-    label: "SSR",
-    frame: "from-yellow-300 via-amber-400 to-yellow-500",
-    badge: "bg-gradient-to-br from-amber-400 to-yellow-600 text-white",
-    line: "bg-amber-400",
-    footer: "bg-amber-500 text-white",
-    packBg: "from-amber-500 via-yellow-600 to-amber-900",
-    packGlow: "rgba(251,191,36,0.8)",
-    ptBonus: 20,
-  },
-  SR: {
-    label: "SR",
-    frame: "from-violet-400 via-purple-500 to-fuchsia-400",
-    badge: "bg-gradient-to-br from-violet-500 to-purple-600 text-white",
-    line: "bg-purple-500",
-    footer: "bg-gradient-to-r from-violet-500 to-purple-600 text-white",
-    packBg: "from-purple-600 via-violet-700 to-purple-950",
-    packGlow: "rgba(168,85,247,0.8)",
-    ptBonus: 14,
-  },
-  R: {
-    label: "R",
-    frame: "from-sky-300 via-blue-400 to-cyan-400",
-    badge: "bg-gradient-to-br from-sky-400 to-blue-600 text-white",
-    line: "bg-sky-400",
-    footer: "bg-gradient-to-r from-sky-500 to-blue-500 text-white",
-    packBg: "from-sky-500 via-blue-700 to-slate-900",
-    packGlow: "rgba(56,189,248,0.75)",
-    ptBonus: 11,
-  },
-  N: {
-    label: "N",
-    frame: "from-stone-300 via-slate-300 to-stone-400",
-    badge: "bg-stone-500 text-white",
-    line: "bg-stone-300",
-    footer: "bg-stone-500 text-white",
-    packBg: "from-slate-500 via-slate-700 to-slate-900",
-    packGlow: "rgba(148,163,184,0.65)",
-    ptBonus: 10,
-  },
-};
-
-function fmtFans(n: number, isJa: boolean) {
-  if (!n) return "--";
-  if (n >= 10000) return `${(n / 10000).toFixed(1)}${isJa ? "万人" : "万"}`;
-  return `${n.toLocaleString()}${isJa ? "人" : ""}`;
-}
 
 function emptySave(): GachaSave {
   return createEmptyGachaSave(Date.now(), "");
@@ -218,159 +118,6 @@ function getUnlockedNotices(oldLv: number, newLv: number): string[] {
   return notes;
 }
 
-/* 3D TCG 实体卡面组件（1:1 还原参考图风格 + 鼠标 3D 视差倾斜） */
-function TcgCard({
-  card,
-  indexNo,
-  totalPool,
-  isNew,
-  isJa,
-  compact = false,
-  onClick,
-}: {
-  card: VupCard;
-  indexNo: number;
-  totalPool: number;
-  isNew?: boolean;
-  isJa: boolean;
-  compact?: boolean;
-  onClick?: () => void;
-}) {
-  const meta = RARITY_META[card.rarity];
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
-
-  const onMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = (e.clientX - rect.left) / rect.width;
-    const py = (e.clientY - rect.top) / rect.height;
-    setTilt({
-      rx: (0.5 - py) * 16,
-      ry: (px - 0.5) * 16,
-      gx: px * 100,
-      gy: py * 100,
-      active: true,
-    });
-  };
-
-  const resetTilt = () => setTilt({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
-
-  const noStr = String(indexNo).padStart(4, "0");
-
-  return (
-    <div
-      onClick={onClick}
-      onMouseMove={onMove}
-      onMouseLeave={resetTilt}
-      style={({ "--gx": `${tilt.gx}%`, "--gy": `${tilt.gy}%`, transform: `perspective(900px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(${tilt.active ? 1.02 : 1})`,
-        transition: tilt.active ? "transform 80ms ease-out" : "transform 320ms cubic-bezier(0.22,1,0.36,1)", } as React.CSSProperties)}
-      className={`gacha-holo-card gacha-r-${card.rarity} relative select-none rounded-[20px] bg-gradient-to-br p-[5px] shadow-xl ${meta.frame} ${
-        onClick ? "cursor-pointer" : ""
-      }`}
-    >
-      {/* 宝可梦级稀有度全息层 */}
-      <div className="gacha-foil pointer-events-none absolute inset-0 z-20 rounded-[20px]" />
-      <div className="gacha-glint pointer-events-none absolute inset-0 z-20 rounded-[20px]" />
-      {/* 全息反光层 */}
-      <div
-        className="pointer-events-none absolute inset-0 z-20 rounded-[20px] transition-opacity duration-200"
-        style={{
-          opacity: tilt.active ? 0.35 : 0,
-          background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(255,255,255,0.9), transparent 60%)`,
-        }}
-      />
-
-      {/* 卡片白色主体 */}
-      <div className="relative flex h-full flex-col overflow-hidden rounded-[16px] bg-white text-stone-900">
-        {/* 顶部栏：名字 + 稀有度方标 */}
-        <div className={`flex items-center justify-between gap-2 ${compact ? "px-2.5 pt-2 pb-1.5" : "px-4 pt-3 pb-2"}`}>
-          <h3 className={`truncate font-extrabold tracking-tight ${compact ? "text-xs" : "text-base"}`}>
-            {sanitizeDisplayText(card.name, 30)}
-          </h3>
-          <span
-            className={`shrink-0 rounded-md font-black tracking-wide shadow-sm ${meta.badge} ${
-              compact ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-xs"
-            }`}
-          >
-            {meta.label}
-          </span>
-        </div>
-
-        {/* 主视觉方形大图 + 右上角红标 NEW */}
-        <div className={`relative ${compact ? "px-2.5" : "px-4"}`}>
-          <div className="relative aspect-square w-full overflow-hidden rounded-lg border border-stone-200 bg-stone-100">
-            <img
-              src={sanitizeFaceUrl(card.face)}
-              alt={sanitizeDisplayText(card.name, 30)}
-              referrerPolicy="no-referrer"
-              loading="lazy"
-              onError={(e) => {
-                if (e.currentTarget.src !== FACE_FALLBACK_URL) {
-                  e.currentTarget.src = FACE_FALLBACK_URL;
-                }
-              }}
-              className="h-full w-full object-cover"
-            />
-            {isNew && (
-              <span
-                className={`absolute top-2 right-2 rounded bg-rose-600 font-black tracking-wider text-white shadow ${
-                  compact ? "px-1.5 py-0.5 text-[9px]" : "px-2 py-0.5 text-[11px]"
-                }`}
-              >
-                NEW
-              </span>
-            )}
-            {card.isSpecial && (
-              <span className="absolute bottom-2 left-2 rounded-full bg-gradient-to-r from-orange-500 to-pink-500 px-2 py-0.5 text-[10px] font-bold text-white shadow">
-                🎂 8周年限定
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* 分类与 UID + 简介 */}
-        {!compact && (
-          <div className="px-4 pt-2.5">
-            <div className="flex items-center justify-between text-[11px] text-stone-500">
-              <span className="font-semibold text-stone-600">
-                {card.isSpecial ? "8th Anniversary SP" : "Bilibili · VUP"}
-              </span>
-              <span className="font-mono">UID:{card.uid}</span>
-            </div>
-            <p className="mt-1.5 line-clamp-2 min-h-[2.4em] text-xs leading-relaxed text-stone-700">
-              {sanitizeDisplayText(card.sign, 80) || (isJa ? "Bilibiliで活躍中のバーチャルUP主。" : "活跃于 Bilibili 虚拟主播区的宝藏 VUP。")}
-            </p>
-          </div>
-        )}
-
-        {/* 稀有度色分割线 + 大号粉丝数 */}
-        <div className={`${compact ? "px-2.5 pt-2 pb-1.5" : "px-4 pt-2.5 pb-3"}`}>
-          <div className={`h-[2px] w-full rounded-full ${meta.line}`} />
-          <div className="mt-1.5 flex items-end justify-between">
-            <span className={`leading-tight text-stone-500 ${compact ? "text-[10px]" : "text-[11px]"}`}>
-              {isJa ? "フォロワー" : "B站粉丝数"}
-            </span>
-            <span className={`font-mono font-black tracking-tight text-stone-900 ${compact ? "text-sm" : "text-2xl"}`}>
-              {fmtFans(card.fans, isJa)}
-            </span>
-          </div>
-        </div>
-
-        {/* 底部稀有度编号条 */}
-        <div
-          className={`mt-auto flex items-center justify-between font-bold ${meta.footer} ${
-            compact ? "px-2.5 py-1 text-[9px]" : "px-4 py-1.5 text-[11px]"
-          }`}
-        >
-          <span>🎴 B站VUPガチャ</span>
-          <span className="font-mono">
-            {card.rarity} · No.{noStr} / {totalPool}
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function BvGachaClient() {
   const { locale } = useLocale();
   const isJa = locale === "ja";
@@ -378,7 +125,7 @@ export default function BvGachaClient() {
   const [pool, setPool] = useState<VupCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState<"milky_up" | "standard">("milky_up");
-  const [tab, setTab] = useState<"draw" | "shop" | "gift" | "binder" | "dex" | "search" | "history">("draw");
+  const [tab, setTab] = useState<"draw" | "shop" | "gift" | "trophies" | "binder" | "dex" | "search" | "history">("draw");
   const [save, setSave] = useState<GachaSave>(emptySave);
   const [results, setResults] = useState<DrawnResult[]>([]);
   const [ritualPhase, setRitualPhase] = useState<RitualPhase>("idle");
@@ -393,6 +140,12 @@ export default function BvGachaClient() {
   const toggleMute = () => setMuted((m) => { const n = !m; try { localStorage.setItem("milky_gacha_muted", n ? "1" : "0"); } catch {} if (!n) playPingSfx(); return n; });
   const [searchQ, setSearchQ] = useState("");
   const [dexFilter, setDexFilter] = useState<Rarity | "ALL" | "FAV">("ALL");
+  const [dexSort, setDexSort] = useState<"rarity" | "fans" | "guard" | "pool_order" | "first_obtained">("rarity");
+  const [trophyToast, setTrophyToast] = useState<string | null>(null);
+  const [closestTrophyIdx, setClosestTrophyIdx] = useState(0);
+  const [giftPreselectCardId, setGiftPreselectCardId] = useState<string | null>(null);
+  const [urlGiftCode, setUrlGiftCode] = useState<string | null>(null);
+  const [savingSummaryPng, setSavingSummaryPng] = useState(false);
   const [transferMsg, setTransferMsg] = useState("");
   const [importCode, setImportCode] = useState("");
   const [reqInput, setReqInput] = useState("");
@@ -589,6 +342,15 @@ export default function BvGachaClient() {
       })
       .catch(() => {})
       .finally(() => setLoading(false));
+
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const g = sp.get("gift");
+      if (g) {
+        const extracted = extractGiftCodeFromText(g);
+        if (extracted) setUrlGiftCode(extracted);
+      }
+    } catch {}
 
     const anonId = getOrCreateAnonId();
     let localInitial = createEmptyGachaSave(Date.now(), anonId);
@@ -793,6 +555,84 @@ export default function BvGachaClient() {
     return m;
   }, [pool]);
 
+  const poolAnalytics = useMemo(() => buildPoolAnalyticsIndex(pool), [pool]);
+
+  const trophyEval = useMemo(
+    () => evaluateTrophies(save, pool, nowMs),
+    [save, pool, nowMs]
+  );
+
+  // 首页“离你最近的奖杯”轮播
+  useEffect(() => {
+    if (trophyEval.closestLocked.length <= 1) return;
+    const id = window.setInterval(() => {
+      setClosestTrophyIdx((i) => (i + 1) % trophyEval.closestLocked.length);
+    }, 6000);
+    return () => window.clearInterval(id);
+  }, [trophyEval.closestLocked.length]);
+
+  /** 统一持久化并自动检测新解锁奖杯（发放奖杯经验与升级提醒 + 横幅通知） */
+  const persistWithTrophyCheck = useCallback(
+    (candidate: GachaSave, counterPatch?: Record<string, number>) => {
+      const calibrated = Date.now() + serverOffsetMs;
+      let mergedCounters = candidate.trophyCounters || {};
+      if (counterPatch) {
+        mergedCounters = { ...mergedCounters };
+        for (const [k, v] of Object.entries(counterPatch)) {
+          if (k === "timeSlotsBitmask") {
+            mergedCounters[k] = (mergedCounters[k] || 0) | v;
+          } else if (k.startsWith("best") || k.startsWith("max")) {
+            mergedCounters[k] = Math.max(mergedCounters[k] || 0, v);
+          } else {
+            mergedCounters[k] = (mergedCounters[k] || 0) + v;
+          }
+        }
+      }
+
+      let nextSave: GachaSave = {
+        ...candidate,
+        trophyCounters: mergedCounters,
+      };
+
+      if (pool.length > 0) {
+        const evalRes = evaluateTrophies(nextSave, pool, calibrated);
+        if (evalRes.newlyUnlocked.length > 0) {
+          const oldLv = nextSave.level;
+          const expRes = applyExpGain(oldLv, nextSave.exp, evalRes.totalExpReward);
+          if (expRes.levelsGained > 0) {
+            setLevelUpNotice({
+              oldLevel: oldLv,
+              newLevel: expRes.level,
+              oldOdds: getOddsForLevel(oldLv, banner),
+              newOdds: getOddsForLevel(expRes.level, banner),
+              chestsEarned: expRes.levelsGained,
+              unlocks: getUnlockedNotices(oldLv, expRes.level),
+            });
+          }
+          nextSave = {
+            ...nextSave,
+            level: expRes.level,
+            exp: expRes.exp,
+            chests: nextSave.chests + expRes.levelsGained,
+            trophiesUnlocked: evalRes.nextUnlockedMap,
+          };
+          const firstT = evalRes.newlyUnlocked[0];
+          const extra =
+            evalRes.newlyUnlocked.length > 1
+              ? ` 等 ${evalRes.newlyUnlocked.length} 项`
+              : "";
+          setTrophyToast(
+            `解锁奖杯「${firstT.title}」${extra} (+${evalRes.totalExpReward} EXP)`
+          );
+          window.setTimeout(() => setTrophyToast(null), 5000);
+        }
+      }
+
+      persistSave(nextSave);
+    },
+    [banner, persistSave, pool, serverOffsetMs]
+  );
+
   const fireCelebration = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -932,6 +772,7 @@ export default function BvGachaClient() {
 
     const calibratedNow = Date.now() + serverOffsetMs;
     const nextOwned = { ...save.owned };
+    const nextFirstObtained = { ...(save.firstObtainedAt || {}) };
     const drawn: DrawnResult[] = [];
     let earnedPt = 0;
     let earnedExp = 0;
@@ -970,6 +811,9 @@ export default function BvGachaClient() {
       const isNew = !nextOwned[card.id];
       const ownedAfter = (nextOwned[card.id] || 0) + 1;
       nextOwned[card.id] = ownedAfter;
+      if (isNew && !nextFirstObtained[card.id]) {
+        nextFirstObtained[card.id] = calibratedNow;
+      }
 
       // 仅重复卡分解得积分，新卡只得经验
       const ptGained = isNew ? 0 : GACHA_CONFIG.DUP_DISMANTLE_POINTS[card.rarity];
@@ -1022,25 +866,48 @@ export default function BvGachaClient() {
       setLoadedTrayPackUid(null);
     }
 
-    persistSave({
-      ...save,
-      points: Math.max(0, save.points - opts.pointCost + earnedPt),
-      totalDraws: curDraws,
-      owned: nextOwned,
-      level: expRes.level,
-      exp: expRes.exp,
-      chests: save.chests + expRes.levelsGained,
-      basicPacks: nextBasicPacks,
-      lastPackRegenAt: nextAnchor,
-      packTray: nextTray,
-      pitySinceSsr: curPitySsr,
-      hasSrPlusInFirst30: curHasSr30,
-      history: [
-        ...drawn.map((d) => ({ id: d.card.id, at: calibratedNow })).reverse(),
-        ...save.history,
-      ].slice(0, HISTORY_LIMIT),
-    });
+    const batchSrPlus = drawn.filter(
+      (d) => rarityRankIndex(d.card.rarity) <= rarityRankIndex("SR")
+    ).length;
+    const batchSsrPlus = drawn.filter(
+      (d) => rarityRankIndex(d.card.rarity) <= rarityRankIndex("SSR")
+    ).length;
+    const batchLuck = computeLuckIndex(
+      drawn.map((d) => d.card.rarity),
+      save.level,
+      banner
+    );
 
+    persistWithTrophyCheck(
+      {
+        ...save,
+        points: Math.max(0, save.points - opts.pointCost + earnedPt),
+        totalDraws: curDraws,
+        owned: nextOwned,
+        firstObtainedAt: nextFirstObtained,
+        level: expRes.level,
+        exp: expRes.exp,
+        chests: save.chests + expRes.levelsGained,
+        basicPacks: nextBasicPacks,
+        lastPackRegenAt: nextAnchor,
+        packTray: nextTray,
+        pitySinceSsr: curPitySsr,
+        hasSrPlusInFirst30: curHasSr30,
+        history: [
+          ...drawn.map((d) => ({ id: d.card.id, at: calibratedNow })).reverse(),
+          ...save.history,
+        ].slice(0, HISTORY_LIMIT),
+      },
+      {
+        timeSlotsBitmask: getTimeSlotBit(calibratedNow),
+        bestBatchSrPlus: batchSrPlus,
+        bestBatchSsrPlus: batchSsrPlus,
+        maxLuckIndex: batchLuck.index,
+        ...(opts.count >= 10 ? { tenPullCount: 1 } : {}),
+      }
+    );
+
+    reportCardDrawsToCloud(drawn.map((d) => d.card.uid));
     startPackRitual(drawn);
   };
 
@@ -1084,7 +951,7 @@ export default function BvGachaClient() {
     const nextFav = { ...(save.favorites || {}) };
     if (nextFav[cardId]) delete nextFav[cardId];
     else nextFav[cardId] = true;
-    persistSave({ ...save, favorites: nextFav });
+    persistWithTrophyCheck({ ...save, favorites: nextFav });
   };
 
   const handleConfirmNominate = () => {
@@ -1110,16 +977,25 @@ export default function BvGachaClient() {
         unlocks: getUnlockedNotices(save.level, expRes.level),
       });
     }
-    persistSave({
-      ...save,
-      points: save.points - NOMINATE_COST,
-      totalDraws: save.totalDraws + 1,
-      owned: nextOwned,
-      level: expRes.level,
-      exp: expRes.exp,
-      chests: save.chests + expRes.levelsGained,
-      history: [{ id: card.id, at: calibratedNow }, ...save.history].slice(0, HISTORY_LIMIT),
-    });
+    const nextFirstObtained = { ...(save.firstObtainedAt || {}) };
+    if (isNew && !nextFirstObtained[card.id]) {
+      nextFirstObtained[card.id] = calibratedNow;
+    }
+    persistWithTrophyCheck(
+      {
+        ...save,
+        points: save.points - NOMINATE_COST,
+        totalDraws: save.totalDraws + 1,
+        owned: nextOwned,
+        firstObtainedAt: nextFirstObtained,
+        level: expRes.level,
+        exp: expRes.exp,
+        chests: save.chests + expRes.levelsGained,
+        history: [{ id: card.id, at: calibratedNow }, ...save.history].slice(0, HISTORY_LIMIT),
+      },
+      { timeSlotsBitmask: getTimeSlotBit(calibratedNow) }
+    );
+    reportCardDrawsToCloud([card.uid]);
     const drawn: DrawnResult[] = [{ card, isNew, ptGained: 0, expGained, ownedAfter }];
     setTab("draw");
     startPackRitual(drawn);
@@ -1155,21 +1031,27 @@ export default function BvGachaClient() {
       createdAt: nowMs,
     };
     if (!muted) playPingSfx();
-    persistSave({
-      ...save,
-      packTray: [goldPack, ...save.packTray],
-      nextMilestoneLevel: save.nextMilestoneLevel + GACHA_CONFIG.MILESTONE_STEP,
-    });
+    persistWithTrophyCheck(
+      {
+        ...save,
+        packTray: [goldPack, ...save.packTray],
+        nextMilestoneLevel: save.nextMilestoneLevel + GACHA_CONFIG.MILESTONE_STEP,
+      },
+      { milestoneClaims: 1 }
+    );
   };
 
   const handleClaimBasicBundle = () => {
     if (basicBundleCooldownSec > 0) return;
     if (!muted) playPingSfx();
-    persistSave({
-      ...save,
-      basicPacks: save.basicPacks + GACHA_CONFIG.BASIC_BUNDLE_COUNT,
-      lastBasicBundleAt: nowMs,
-    });
+    persistWithTrophyCheck(
+      {
+        ...save,
+        basicPacks: save.basicPacks + GACHA_CONFIG.BASIC_BUNDLE_COUNT,
+        lastBasicBundleAt: nowMs,
+      },
+      { bundleClaims: 1 }
+    );
   };
 
   const handleClaimShelfOffer = (offer: ShelfPackOffer) => {
@@ -1184,12 +1066,15 @@ export default function BvGachaClient() {
       createdAt: nowMs,
     };
     if (!muted) playPingSfx();
-    persistSave({
-      ...save,
-      shelfClaimedWindow: shelfWindow,
-      shelfClaimedSlots: [...save.shelfClaimedSlots, offer.slotIndex],
-      packTray: [trayItem, ...save.packTray],
-    });
+    persistWithTrophyCheck(
+      {
+        ...save,
+        shelfClaimedWindow: shelfWindow,
+        shelfClaimedSlots: [...save.shelfClaimedSlots, offer.slotIndex],
+        packTray: [trayItem, ...save.packTray],
+      },
+      { shelfClaims: 1 }
+    );
   };
 
   const handleOpenChest = () => {
@@ -1213,13 +1098,26 @@ export default function BvGachaClient() {
     const bonusBasic = 2;
     if (!muted) playPingSfx();
     setLastChestLoot({ title: "开启宝箱成功", packs: [lootPack], bonusBasic });
-    persistSave({
-      ...save,
-      chests: save.chests - 1,
-      basicPacks: save.basicPacks + bonusBasic,
-      packTray: [lootPack, ...save.packTray],
-    });
+    persistWithTrophyCheck(
+      {
+        ...save,
+        chests: save.chests - 1,
+        basicPacks: save.basicPacks + bonusBasic,
+        packTray: [lootPack, ...save.packTray],
+      },
+      { chestsOpened: 1 }
+    );
   };
+
+  const lastDrawLuck = useMemo(
+    () =>
+      computeLuckIndex(
+        results.map((r) => r.card.rarity),
+        save.level,
+        banner
+      ),
+    [results, save.level, banner]
+  );
 
   const handleCopyShare = () => {
     if (results.length === 0) return;
@@ -1230,11 +1128,85 @@ export default function BvGachaClient() {
       .slice(0, 5)
       .map((r) => `[${r.card.rarity}] ${r.card.name} (${fmtFans(r.card.fans, false)}粉)`)
       .join("\n");
-    const text = `🎴 我在 Milky 站 B站VUP抽卡机抽了 ${results.length} 发！（累计 ${save.totalDraws} 抽 / 图鉴 ${Object.keys(save.owned).length}/${pool.length}）\n${lines}\n👉 来试试能不能抽到你的推：https://milkyvtuber.space/gacha`;
+    const text = `🎴 我在 Milky 站 B站VUP抽卡机抽了 ${results.length} 发！欧非指数 ${lastDrawLuck.index}（${lastDrawLuck.tierEmoji} ${lastDrawLuck.tierTitle} · 累计 ${save.totalDraws} 抽 / 图鉴 ${Object.keys(save.owned).length}/${pool.length}）\n${lines}\n👉 来试试能不能抽到你的推：https://milkyvtuber.space/gacha`;
     navigator.clipboard?.writeText(text).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+      persistWithTrophyCheck(save, { sharesCount: 1 });
     });
+  };
+
+  const handleSaveSummaryPng = async () => {
+    if (results.length === 0 || savingSummaryPng) return;
+    setSavingSummaryPng(true);
+    try {
+      const canvas = await renderDrawSummaryPng({
+        items: results.map((r) => ({ card: r.card, isNew: r.isNew })),
+        luck: lastDrawLuck,
+        level: save.level,
+        totalDraws: save.totalDraws,
+        ownedCount: Object.keys(save.owned).length,
+        totalPool: pool.length,
+      });
+      triggerCanvasDownload(canvas, `milky-gacha-summary-${Date.now()}.png`);
+      persistWithTrophyCheck(save, { sharesCount: 1 });
+    } finally {
+      setSavingSummaryPng(false);
+    }
+  };
+
+  const handleGiftClaimed = (card: VupCard) => {
+    const calibratedNow = Date.now() + serverOffsetMs;
+    const nextOwned = { ...save.owned };
+    const isNew = !nextOwned[card.id];
+    const ownedAfter = (nextOwned[card.id] || 0) + 1;
+    nextOwned[card.id] = ownedAfter;
+
+    const nextFirstObtained = { ...(save.firstObtainedAt || {}) };
+    if (isNew && !nextFirstObtained[card.id]) {
+      nextFirstObtained[card.id] = calibratedNow;
+    }
+
+    const nextGifted = { ...(save.giftedCards || {}), [card.id]: true };
+    const expGained = GACHA_CONFIG.EXP_BY_RARITY[card.rarity];
+    const expRes = applyExpGain(save.level, save.exp, expGained);
+    if (expRes.levelsGained > 0) {
+      setLevelUpNotice({
+        oldLevel: save.level,
+        newLevel: expRes.level,
+        oldOdds: getOddsForLevel(save.level, banner),
+        newOdds: getOddsForLevel(expRes.level, banner),
+        chestsEarned: expRes.levelsGained,
+        unlocks: getUnlockedNotices(save.level, expRes.level),
+      });
+    }
+
+    persistWithTrophyCheck(
+      {
+        ...save,
+        owned: nextOwned,
+        firstObtainedAt: nextFirstObtained,
+        giftedCards: nextGifted,
+        level: expRes.level,
+        exp: expRes.exp,
+        chests: save.chests + expRes.levelsGained,
+        giftClaimLog: [...(save.giftClaimLog || []), calibratedNow].slice(-30),
+        history: [{ id: card.id, at: calibratedNow }, ...save.history].slice(0, HISTORY_LIMIT),
+      },
+      { giftsClaimed: 1 }
+    );
+
+    if (urlGiftCode) {
+      setUrlGiftCode(null);
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.delete("gift");
+        window.history.replaceState({}, "", u.pathname + u.search);
+      } catch {}
+    }
+
+    setTab("draw");
+    startPackRitual([{ card, isNew, ptGained: 0, expGained, ownedAfter }]);
   };
 
   const handleExportSave = () => {
@@ -1293,14 +1265,26 @@ export default function BvGachaClient() {
   }, [pool, searchQ]);
 
   const dexCards = useMemo(() => {
-    return pool
-      .filter((c) => {
-        if (!save.owned[c.id]) return false;
-        if (dexFilter === "FAV") return Boolean(save.favorites?.[c.id]);
-        return dexFilter === "ALL" || c.rarity === dexFilter;
-      })
-      .sort((a, b) => RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity));
-  }, [pool, save.owned, save.favorites, dexFilter]);
+    const filtered = pool.filter((c) => {
+      if (!save.owned[c.id]) return false;
+      if (dexFilter === "FAV") return Boolean(save.favorites?.[c.id]);
+      return dexFilter === "ALL" || c.rarity === dexFilter;
+    });
+    return filtered.sort((a, b) => {
+      switch (dexSort) {
+        case "fans":
+          return (b.fans || 0) - (a.fans || 0);
+        case "guard":
+          return (b.guard || 0) - (a.guard || 0);
+        case "pool_order":
+          return (cardById.get(a.id)?.no || 0) - (cardById.get(b.id)?.no || 0);
+        case "first_obtained":
+          return (save.firstObtainedAt?.[b.id] || 0) - (save.firstObtainedAt?.[a.id] || 0);
+        default:
+          return RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity);
+      }
+    });
+  }, [pool, save.owned, save.favorites, save.firstObtainedAt, dexFilter, dexSort, cardById]);
 
   const dexTotalPages = Math.max(1, Math.ceil(dexCards.length / DEX_PAGE_SIZE));
   const safeDexPage = Math.min(dexPage, dexTotalPages);
@@ -1340,6 +1324,12 @@ export default function BvGachaClient() {
       )}
 
       {/* 第 2 部分：状态机开包仪式（idle → tearing → revealing(i) → summary，无开包前文字剧透） */}
+      {trophyToast && ritualPhase !== "revealing" && (
+        <div className="gacha-banner-pop fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-full border border-amber-300 bg-gradient-to-r from-amber-500 to-orange-500 px-5 py-2 text-xs font-black text-white shadow-xl">
+          🏆 {trophyToast}
+        </div>
+      )}
+
       <PackOpeningStage
         phase={ritualPhase}
         packRarity={packRarity}
@@ -1347,6 +1337,7 @@ export default function BvGachaClient() {
         revealIndex={revealIndex}
         muted={muted}
         isJa={isJa}
+        trophyToast={trophyToast}
         onSkipToSummary={() => completeRitualToSummary(pendingResults)}
         onNextCard={() => setRevealIndex((i) => i + 1)}
         onShareCard={handleShareSingleCard}
@@ -1539,6 +1530,7 @@ export default function BvGachaClient() {
                     { id: "draw", icon: Sparkles, label: isJa ? "ガチャ" : "抽卡", minLv: 1, badge: 0 },
                     { id: "shop", icon: ShoppingBag, label: isJa ? "ショップ" : "商店/宝箱", minLv: GACHA_CONFIG.UNLOCK_LEVELS.SHOP_AND_CHEST, badge: shopBadgeCount },
                     { id: "gift", icon: Gift, label: isJa ? "ギフト" : "礼物", minLv: GACHA_CONFIG.UNLOCK_LEVELS.GIFT_AND_BINDER, badge: 0 },
+                    { id: "trophies", icon: Award, label: isJa ? "トロフィー" : `奖杯 ${trophyEval.statuses.filter((s) => s.unlocked).length}/${trophyEval.statuses.length}`, minLv: 1, badge: 0 },
                     { id: "binder", icon: BookOpen, label: isJa ? "バインダー" : "卡册", minLv: GACHA_CONFIG.UNLOCK_LEVELS.GIFT_AND_BINDER, badge: 0 },
                     { id: "dex", icon: BookOpen, label: isJa ? "図鑑" : "图鉴", minLv: 1, badge: 0 },
                     { id: "search", icon: Search, label: isJa ? "この人いる？/指名" : "查人 / 天井指名", minLv: 1, badge: 0 },
@@ -1747,22 +1739,70 @@ export default function BvGachaClient() {
               </div>
             )}
 
-            {results.length > 0 && (
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            {/* 离你最近的 1 个奖杯轮播提示 */}
+            {trophyEval.closestLocked.length > 0 && (() => {
+              const closest =
+                trophyEval.closestLocked[closestTrophyIdx % trophyEval.closestLocked.length];
+              const pct = Math.round(closest.ratio * 100);
+              return (
                 <button
                   type="button"
-                  onClick={handleCopyShare}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-stone-600 transition hover:border-orange-300 hover:text-orange-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                  onClick={() => setTab("trophies")}
+                  className="mx-auto mt-4 flex w-full max-w-md cursor-pointer items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2 text-left text-xs transition hover:border-amber-400 dark:border-amber-500/30 dark:bg-amber-950/25"
                 >
-                  {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copied
-                    ? isJa
-                      ? "結果をコピーしました！"
-                      : "已复制晒卡战绩！"
-                    : isJa
-                      ? "結果をコピーしてシェア"
-                      : "一键复制晒卡战绩"}
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="text-base">{closest.def.icon}</span>
+                    <div className="min-w-0">
+                      <div className="truncate font-extrabold text-amber-900 dark:text-amber-200">
+                        🏆 离你最近的奖杯：{closest.def.title}
+                      </div>
+                      <div className="truncate text-[10px] text-amber-700/80 dark:text-amber-300/80">
+                        {closest.def.description}（+{closest.def.expReward} EXP）
+                      </div>
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right font-mono text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                    {closest.current}/{closest.def.target} ({pct}%)
+                  </div>
                 </button>
+              );
+            })()}
+
+            {results.length > 0 && (
+              <div className="mt-4 space-y-2">
+                <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+                  <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-black shadow-sm ${lastDrawLuck.tierClass}`}>
+                    {lastDrawLuck.tierEmoji} 欧非指数 {lastDrawLuck.index} · {lastDrawLuck.tierTitle}
+                  </span>
+                  <span className="text-[11px] text-stone-500 dark:text-slate-400">
+                    {lastDrawLuck.comment}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyShare}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-stone-600 transition hover:border-orange-300 hover:text-orange-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                  >
+                    {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copied
+                      ? isJa
+                        ? "結果をコピーしました！"
+                        : "已复制晒卡战绩！"
+                      : isJa
+                        ? "結果をコピーしてシェア"
+                        : "一键复制晒卡战绩"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingSummaryPng}
+                    onClick={handleSaveSummaryPng}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-orange-300 bg-orange-50 px-3.5 py-1.5 text-xs font-bold text-orange-700 transition hover:bg-orange-100 disabled:opacity-50 dark:border-orange-500/40 dark:bg-orange-950/30 dark:text-orange-300"
+                  >
+                    <ImageDown className="h-3.5 w-3.5" />
+                    {savingSummaryPng ? "生成长图中..." : "保存战绩长图 PNG"}
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -1791,6 +1831,7 @@ export default function BvGachaClient() {
                   totalPool={pool.length}
                   isNew={results[0].isNew}
                   isJa={isJa}
+                  onClick={() => setModalCard({ card: results[0].card, isNew: results[0].isNew })}
                 />
               </div>
               <div className="mt-4 flex w-full flex-wrap items-center justify-center gap-2">
@@ -1882,17 +1923,21 @@ export default function BvGachaClient() {
           lastChestLoot={lastChestLoot}
         />
       ) : tab === "gift" ? (
-        <section className="rounded-3xl border border-stone-200/80 bg-white/85 p-8 text-center shadow-sm dark:border-slate-700 dark:bg-slate-900/75">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-400 to-pink-500 text-white shadow">
-            <Gift className="h-6 w-6" />
-          </div>
-          <h3 className="text-base font-extrabold text-stone-900 dark:text-slate-100">
-            🎁 好友送卡礼物中心（已随 Lv.3 解锁）
-          </h3>
-          <p className="mx-auto mt-1 max-w-md text-xs text-stone-500 dark:text-slate-400">
-            第 3 部分上线后，你可以将任意已拥有 VUP 卡生成 25 位兑换码与分享二维码海报赠予好友，或在此输入送卡码领取好友卡片（每日限领 3 张）。
-          </p>
-        </section>
+        <GiftPanel
+          pool={pool}
+          cardById={cardById}
+          owned={save.owned}
+          giftedCards={save.giftedCards || {}}
+          giftClaimLog={save.giftClaimLog || []}
+          anonId={save.anonId}
+          sbOnline={sbOnline}
+          isJa={isJa}
+          preselectedCardId={giftPreselectCardId}
+          onGiftCreated={() => persistWithTrophyCheck(save, { giftsCreated: 1 })}
+          onGiftClaimed={handleGiftClaimed}
+        />
+      ) : tab === "trophies" ? (
+        <TrophyPanel statuses={trophyEval.statuses} isJa={isJa} />
       ) : tab === "binder" ? (
         <GachaBinder
           pool={pool}
@@ -1943,6 +1988,21 @@ export default function BvGachaClient() {
                   {r === "FAV" ? "❤️ 收藏" : r}
                 </button>
               ))}
+              <select
+                value={dexSort}
+                onChange={(e) => {
+                  setDexSort(e.target.value as typeof dexSort);
+                  setDexPage(1);
+                }}
+                aria-label="图鉴排序方式"
+                className="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 outline-none focus:border-orange-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              >
+                <option value="rarity">排序：稀有度</option>
+                <option value="fans">排序：粉丝数</option>
+                <option value="guard">排序：舰长数</option>
+                <option value="pool_order">排序：收录顺序</option>
+                <option value="first_obtained">排序：首次抽到时间</option>
+              </select>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <button
@@ -2439,51 +2499,68 @@ export default function BvGachaClient() {
         </div>
       )}
 
-      {/* 点击十连/图鉴卡片时的大图 3D 实体卡详情弹窗 */}
-      {modalCard && (
+      {/* URL ?gift=XXXXX-... 自动弹窗（即使 Lv.1 新手也能立刻领好友赠卡） */}
+      {urlGiftCode && pool.length > 0 && (
         <div
-          onClick={() => setModalCard(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={() => setUrlGiftCode(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm"
         >
-          <div onClick={(e) => e.stopPropagation()} className="relative w-full max-w-[320px]">
-            <button
-              type="button"
-              onClick={() => setModalCard(null)}
-              className="absolute -top-10 right-0 cursor-pointer rounded-full bg-white/15 p-1.5 text-white hover:bg-white/25"
-            >
-              <X className="h-5 w-5" />
-            </button>
-            <TcgCard
-              card={modalCard.card}
-              indexNo={cardById.get(modalCard.card.id)?.no || 1}
-              totalPool={pool.length}
-              isNew={modalCard.isNew}
-              isJa={isJa}
-            />
-            <div className="mt-4 flex items-center justify-center gap-2.5">
-              <a
-                href={`https://space.bilibili.com/${modalCard.card.uid}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-stone-900 shadow"
-              >
-                <ExternalLink className="h-3.5 w-3.5 text-pink-500" />
-                {isJa ? "チャンネルを見る" : "去 B 站主页"}
-              </a>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative my-auto w-full max-w-2xl rounded-3xl border border-orange-300/70 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-base font-black text-stone-900 dark:text-white">
+                🎁 收到好友赠送的 VUP 实体卡！
+              </h3>
               <button
                 type="button"
-                onClick={() => toggleFavorite(modalCard.card.id)}
-                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white text-stone-700 shadow"
+                onClick={() => setUrlGiftCode(null)}
+                className="cursor-pointer rounded-full p-1 text-stone-400 hover:bg-stone-100 dark:hover:bg-slate-800"
               >
-                <Heart
-                  className={`h-4 w-4 ${
-                    save.favorites?.[modalCard.card.id] ? "fill-rose-500 text-rose-500" : ""
-                  }`}
-                />
+                <X className="h-5 w-5" />
               </button>
             </div>
+            <GiftPanel
+              pool={pool}
+              cardById={cardById}
+              owned={save.owned}
+              giftedCards={save.giftedCards || {}}
+              giftClaimLog={save.giftClaimLog || []}
+              anonId={save.anonId}
+              sbOnline={sbOnline}
+              isJa={isJa}
+              initialClaimCode={urlGiftCode}
+              onGiftCreated={() => persistWithTrophyCheck(save, { giftsCreated: 1 })}
+              onGiftClaimed={handleGiftClaimed}
+            />
           </div>
         </div>
+      )}
+
+      {/* 第 3 部分：卡面故事与详情增强弹窗 */}
+      {modalCard && (
+        <CardDetailModal
+          card={modalCard.card}
+          indexNo={cardById.get(modalCard.card.id)?.no || 1}
+          totalPool={pool.length}
+          isNew={modalCard.isNew}
+          ownedCount={save.owned[modalCard.card.id] || 0}
+          firstObtainedAt={save.firstObtainedAt?.[modalCard.card.id]}
+          isFavorite={Boolean(save.favorites?.[modalCard.card.id])}
+          isGiftedCard={Boolean(save.giftedCards?.[modalCard.card.id])}
+          canGift={save.level >= GACHA_CONFIG.UNLOCK_LEVELS.GIFT_AND_BINDER}
+          analytics={getCardAnalytics(modalCard.card, poolAnalytics)}
+          isJa={isJa}
+          onClose={() => setModalCard(null)}
+          onToggleFavorite={toggleFavorite}
+          onOpenGiftForCard={(c) => {
+            setModalCard(null);
+            setGiftPreselectCardId(c.id);
+            setTab("gift");
+          }}
+          onCardPngSaved={() => persistWithTrophyCheck(save, { cardSavesCount: 1 })}
+        />
       )}
     </main>
   );

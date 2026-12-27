@@ -13,7 +13,7 @@ const CSP_CONTENT = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.hdslb.com https://i.ytimg.com https://static-cdn.jtvnw.net https://pbs.twimg.com https://abs.twimg.com",
+  "img-src 'self' data: blob: https://*.hdslb.com https://*.supabase.co https://i.ytimg.com https://static-cdn.jtvnw.net https://pbs.twimg.com https://abs.twimg.com",
   "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com",
   "frame-src 'self' https://challenges.cloudflare.com https://player.bilibili.com https://www.youtube.com https://player.twitch.tv",
   "media-src 'self' data: blob:",
