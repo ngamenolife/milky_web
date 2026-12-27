@@ -73,6 +73,12 @@ export interface ValidatedGachaSave {
   trophyCounters: Record<string, number>;
   /** 第 3 部分新增：近 24 小时领卡时间戳日志（前端快速展示，服务端二次硬校验） */
   giftClaimLog: number[];
+  /** PVP 虚环对决模式新增字段（兼容旧存档，默认 1000 分） */
+  pvpRating: number;
+  pvpWins: number;
+  pvpLosses: number;
+  pvpDeckIds: string[];
+  pvpProtocols: string[];
 }
 
 export interface ImportValidationResult {
@@ -120,6 +126,11 @@ export function createEmptyGachaSave(nowMs = Date.now(), anonId = ""): Validated
     trophiesUnlocked: {},
     trophyCounters: {},
     giftClaimLog: [],
+    pvpRating: 1000,
+    pvpWins: 0,
+    pvpLosses: 0,
+    pvpDeckIds: [],
+    pvpProtocols: ["first_strike", "star_barrier"],
   };
 }
 
@@ -482,6 +493,19 @@ export function validateSaveObject(parsed: unknown): ImportValidationResult {
     trophiesUnlocked: cleanTrophies,
     trophyCounters: cleanCounters,
     giftClaimLog: cleanGiftClaimLog,
+    pvpRating: clampInt(parsed.pvpRating, 1000, 100, 9999),
+    pvpWins: clampInt(parsed.pvpWins, 0, 0, 999_999),
+    pvpLosses: clampInt(parsed.pvpLosses, 0, 0, 999_999),
+    pvpDeckIds: Array.isArray(parsed.pvpDeckIds)
+      ? parsed.pvpDeckIds
+          .filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 64)
+          .slice(0, 3)
+      : [],
+    pvpProtocols: Array.isArray(parsed.pvpProtocols)
+      ? parsed.pvpProtocols
+          .filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 32)
+          .slice(0, 2)
+      : ["first_strike", "star_barrier"],
   };
 
   return {

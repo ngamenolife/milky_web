@@ -20,6 +20,7 @@ import {
   ShieldAlert,
   ShoppingBag,
   Sparkles,
+  Swords,
   Target,
   Upload,
   X,
@@ -29,6 +30,7 @@ import TcgCard from "@/components/TcgCard";
 import CardDetailModal from "@/components/CardDetailModal";
 import GiftPanel from "@/components/GiftPanel";
 import TrophyPanel from "@/components/TrophyPanel";
+import { PvpArenaPanel } from "@/components/PvpArenaPanel";
 import GachaBinder from "@/components/GachaBinder";
 import GachaShopPanel from "@/components/GachaShopPanel";
 import PackOpeningStage, { type RitualRevealItem } from "@/components/PackOpeningStage";
@@ -125,7 +127,7 @@ export default function BvGachaClient() {
   const [pool, setPool] = useState<VupCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState<"milky_up" | "standard">("milky_up");
-  const [tab, setTab] = useState<"draw" | "shop" | "gift" | "trophies" | "binder" | "dex" | "search" | "history">("draw");
+  const [tab, setTab] = useState<"draw" | "pvp" | "shop" | "gift" | "trophies" | "binder" | "dex" | "search" | "history">("draw");
   const [save, setSave] = useState<GachaSave>(emptySave);
   const [results, setResults] = useState<DrawnResult[]>([]);
   const [ritualPhase, setRitualPhase] = useState<RitualPhase>("idle");
@@ -1528,6 +1530,7 @@ export default function BvGachaClient() {
                 {(
                   [
                     { id: "draw", icon: Sparkles, label: isJa ? "ガチャ" : "抽卡", minLv: 1, badge: 0 },
+                    { id: "pvp", icon: Swords, label: isJa ? "対戦 PVP" : "虚环对决 PVP", minLv: 1, badge: 0 },
                     { id: "shop", icon: ShoppingBag, label: isJa ? "ショップ" : "商店/宝箱", minLv: GACHA_CONFIG.UNLOCK_LEVELS.SHOP_AND_CHEST, badge: shopBadgeCount },
                     { id: "gift", icon: Gift, label: isJa ? "ギフト" : "礼物", minLv: GACHA_CONFIG.UNLOCK_LEVELS.GIFT_AND_BINDER, badge: 0 },
                     { id: "trophies", icon: Award, label: isJa ? "トロフィー" : `奖杯 ${trophyEval.statuses.filter((s) => s.unlocked).length}/${trophyEval.statuses.length}`, minLv: 1, badge: 0 },
@@ -1903,6 +1906,34 @@ export default function BvGachaClient() {
             </div>
           )}
         </section>
+      ) : tab === "pvp" ? (
+        <PvpArenaPanel
+          pool={pool}
+          save={save}
+          onUpdateDeck={(deckIds, protocols) => {
+            setSave((prev) => ({
+              ...prev,
+              pvpDeckIds: deckIds,
+              pvpProtocols: protocols,
+              updatedAt: Date.now(),
+            }));
+          }}
+          onBattleComplete={({ winner, ratingDelta, expGain, pointsGain }) => {
+            setSave((prev) => {
+              const expRes = applyExpGain(prev.level, prev.exp, expGain);
+              return {
+                ...prev,
+                level: expRes.level,
+                exp: expRes.exp,
+                points: prev.points + pointsGain,
+                pvpRating: Math.max(100, Math.min(9999, prev.pvpRating + ratingDelta)),
+                pvpWins: prev.pvpWins + (winner === "player" ? 1 : 0),
+                pvpLosses: prev.pvpLosses + (winner === "enemy" ? 1 : 0),
+                updatedAt: Date.now(),
+              };
+            });
+          }}
+        />
       ) : tab === "shop" ? (
         <GachaShopPanel
           level={save.level}
