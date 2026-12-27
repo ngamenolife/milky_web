@@ -1,10 +1,8 @@
 import type { SongItem, SongLang } from "@/lib/songs";
 import type { ScheduleCategory, ScheduleItem, SchedulePlatform } from "@/lib/types";
+import { HAS_SUPABASE_CONFIG, SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabaseEnv";
 
-const URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-
-export const isSupabaseReady = Boolean(URL && KEY);
+export const isSupabaseReady = HAS_SUPABASE_CONFIG;
 
 const PASSCODE_KEY = "milky_edit_passcode";
 
@@ -38,15 +36,15 @@ async function sbFetch(
     throw new Error("请先在 GitHub Secrets 配置 Supabase");
   }
   const headers: Record<string, string> = {
-    apikey: (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ""),
-    Authorization: `Bearer ${(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "")}`,
+    apikey: SUPABASE_ANON_KEY,
+    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
     "Content-Type": "application/json",
     ...extraHeaders,
   };
   if (method !== "GET") {
     headers["x-client-info"] = encodeURIComponent(getEditPasscode());
   }
-  const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ""}/rest/v1/${table}${query}`, {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}${query}`, {
     method,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,

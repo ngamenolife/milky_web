@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Lock, Plus, Search, Sparkles, Trash2, Wand2, X } from "lucide-react";
 import { playPingSfx } from "@/lib/gachaSfx";
+import { FACE_FALLBACK_URL, sanitizeDisplayText, sanitizeFaceUrl } from "@/lib/gachaSafety";
 
 export type BinderRarity = "SP" | "LR" | "UR" | "SSR" | "SR" | "R" | "N";
 
@@ -83,6 +84,8 @@ export default function GachaBinder({
   const [pickingSlot, setPickingSlot] = useState<number | null>(null);
   const [pickerQ, setPickerQ] = useState("");
   const [pickerR, setPickerR] = useState<BinderRarity | "ALL">("ALL");
+  const [pickerPage, setPickerPage] = useState(1);
+  const PICKER_PAGE_SIZE = 45;
 
   const tier = BINDER_TIERS.find((t) => t.id === activeTierId) || BINDER_TIERS[0];
   const isUnlocked = tier.cost === 0 || unlocked.includes(tier.id);
@@ -109,6 +112,13 @@ export default function GachaBinder({
       return true;
     });
   }, [ownedCards, pickerQ, pickerR]);
+
+  const pickerTotalPages = Math.max(1, Math.ceil(pickerCards.length / PICKER_PAGE_SIZE));
+  const safePickerPage = Math.min(pickerPage, pickerTotalPages);
+  const pagedPickerCards = pickerCards.slice(
+    (safePickerPage - 1) * PICKER_PAGE_SIZE,
+    safePickerPage * PICKER_PAGE_SIZE
+  );
 
   const filledCount = Object.values(currentSlots).filter((id) => id && cardMap.has(id)).length;
 
@@ -269,7 +279,9 @@ export default function GachaBinder({
                   <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[9px] bg-white text-stone-900">
                     {!isDense && (
                       <div className="flex items-center justify-between gap-1 px-2 pt-1.5 pb-1">
-                        <span className="truncate text-[11px] font-extrabold text-stone-900">{card.name}</span>
+                        <span className="truncate text-[11px] font-extrabold text-stone-900">
+                          {sanitizeDisplayText(card.name, 30)}
+                        </span>
                         <span className={`shrink-0 rounded px-1 py-0.5 text-[9px] font-black ${BADGE_CLS[card.rarity]}`}>
                           {card.rarity}
                         </span>
@@ -278,9 +290,15 @@ export default function GachaBinder({
                     <div className={`relative flex-1 overflow-hidden ${isDense ? "" : "px-2"}`}>
                       <div className={`relative h-full w-full overflow-hidden bg-stone-100 ${isDense ? "" : "rounded border border-stone-200"}`}>
                         <img
-                          src={card.face}
-                          alt={card.name}
+                          src={sanitizeFaceUrl(card.face)}
+                          alt={sanitizeDisplayText(card.name, 30)}
                           referrerPolicy="no-referrer"
+                          loading="lazy"
+                          onError={(e) => {
+                            if (e.currentTarget.src !== FACE_FALLBACK_URL) {
+                              e.currentTarget.src = FACE_FALLBACK_URL;
+                            }
+                          }}
                           className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                         />
                         {isDense && (
@@ -364,7 +382,10 @@ export default function GachaBinder({
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
                 <input
                   value={pickerQ}
-                  onChange={(e) => setPickerQ(e.target.value)}
+                  onChange={(e) => {
+                    setPickerQ(e.target.value);
+                    setPickerPage(1);
+                  }}
                   placeholder="搜索已抽到的 VUP..."
                   className="w-full rounded-lg border border-stone-200 bg-stone-50 py-1.5 pr-2 pl-8 text-xs outline-none focus:border-orange-400 dark:border-slate-700 dark:bg-slate-800"
                 />
@@ -374,7 +395,10 @@ export default function GachaBinder({
                   <button
                     key={r}
                     type="button"
-                    onClick={() => setPickerR(r)}
+                    onClick={() => {
+                      setPickerR(r);
+                      setPickerPage(1);
+                    }}
                     className={`cursor-pointer rounded-md px-2 py-1 ${
                       pickerR === r ? "bg-orange-500 text-white" : "bg-stone-100 text-stone-600 dark:bg-slate-800 dark:text-slate-300"
                     }`}
@@ -393,28 +417,64 @@ export default function GachaBinder({
               ) : pickerCards.length === 0 ? (
                 <div className="py-10 text-center text-xs text-stone-400">没有符合筛选条件的已拥有卡片</div>
               ) : (
-                <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
-                  {pickerCards.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => handlePlaceCard(c.id)}
-                      className={`group flex cursor-pointer flex-col overflow-hidden rounded-xl bg-gradient-to-br p-[2px] text-left transition hover:-translate-y-0.5 ${FRAME_CLS[c.rarity]}`}
-                    >
-                      <div className="flex h-full flex-col overflow-hidden rounded-[10px] bg-white dark:bg-slate-900">
-                        <div className="relative aspect-square w-full overflow-hidden bg-stone-100">
-                          <img src={c.face} alt={c.name} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
-                          <span className={`absolute top-1 left-1 rounded px-1.5 py-0.5 text-[9px] font-black ${BADGE_CLS[c.rarity]}`}>
-                            {c.rarity}
-                          </span>
+                <>
+                  <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
+                    {pagedPickerCards.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => handlePlaceCard(c.id)}
+                        className={`group flex cursor-pointer flex-col overflow-hidden rounded-xl bg-gradient-to-br p-[2px] text-left transition hover:-translate-y-0.5 ${FRAME_CLS[c.rarity]}`}
+                      >
+                        <div className="flex h-full flex-col overflow-hidden rounded-[10px] bg-white dark:bg-slate-900">
+                          <div className="relative aspect-square w-full overflow-hidden bg-stone-100">
+                            <img
+                              src={sanitizeFaceUrl(c.face)}
+                              alt={sanitizeDisplayText(c.name, 30)}
+                              referrerPolicy="no-referrer"
+                              loading="lazy"
+                              onError={(e) => {
+                                if (e.currentTarget.src !== FACE_FALLBACK_URL) {
+                                  e.currentTarget.src = FACE_FALLBACK_URL;
+                                }
+                              }}
+                              className="h-full w-full object-cover"
+                            />
+                            <span className={`absolute top-1 left-1 rounded px-1.5 py-0.5 text-[9px] font-black ${BADGE_CLS[c.rarity]}`}>
+                              {c.rarity}
+                            </span>
+                          </div>
+                          <div className="truncate px-1.5 py-1 text-center text-[11px] font-bold text-stone-800 dark:text-slate-100">
+                            {sanitizeDisplayText(c.name, 30)}
+                          </div>
                         </div>
-                        <div className="truncate px-1.5 py-1 text-center text-[11px] font-bold text-stone-800 dark:text-slate-100">
-                          {c.name}
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
+                      </button>
+                    ))}
+                  </div>
+                  {pickerTotalPages > 1 && (
+                    <div className="mt-4 flex items-center justify-center gap-2 text-xs">
+                      <button
+                        type="button"
+                        disabled={safePickerPage <= 1}
+                        onClick={() => setPickerPage((p) => Math.max(1, p - 1))}
+                        className="cursor-pointer rounded-lg border border-stone-200 px-2.5 py-1 font-semibold disabled:opacity-40 dark:border-slate-700"
+                      >
+                        上一页
+                      </button>
+                      <span className="font-mono text-stone-500">
+                        {safePickerPage} / {pickerTotalPages}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={safePickerPage >= pickerTotalPages}
+                        onClick={() => setPickerPage((p) => Math.min(pickerTotalPages, p + 1))}
+                        className="cursor-pointer rounded-lg border border-stone-200 px-2.5 py-1 font-semibold disabled:opacity-40 dark:border-slate-700"
+                      >
+                        下一页
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>

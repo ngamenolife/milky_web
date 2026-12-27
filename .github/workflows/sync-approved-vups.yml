@@ -1,0 +1,38 @@
+name: Daily Merge Approved Custom VUPs
+
+on:
+  schedule:
+    # 每天北京时间 04:30 (UTC 20:30)
+    - cron: "30 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  merge-approved-vups:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Merge approved VUPs into static gacha pool
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/merge-approved-vups.mjs
+
+      - name: Commit updated pool if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data/bv-gacha-pool.json
+          if git diff --cached --quiet; then
+            echo "No pool updates to commit."
+          else
+            git commit -m "chore(gacha): merge daily approved custom VUPs"
+            git pull --no-rebase -X theirs --no-edit
+            git push
+          fi

@@ -49,6 +49,18 @@ export default function Live2DMascot() {
   const [popKey, setPopKey] = useState(0);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [externallyHidden, setExternallyHidden] = useState(false);
+
+  useEffect(() => {
+    const onHide = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ hidden?: boolean }>).detail;
+      setExternallyHidden(Boolean(detail?.hidden));
+    };
+    window.addEventListener("milky:mascot-hide", onHide);
+    return () => {
+      window.removeEventListener("milky:mascot-hide", onHide);
+    };
+  }, []);
 
   const clickTimesRef = useRef<number[]>([]);
   const resetTimerRef = useRef<number>(0);
@@ -375,8 +387,8 @@ export default function Live2DMascot() {
         )}
       </div>
 
-      {/* 可自由拖动的 Milky 像素看板娘 */}
-      {visible && (
+      {/* 可自由拖动的 Milky 像素看板娘（抽卡演出期间自动隐藏） */}
+      {visible && !externallyHidden && (
         <div
           ref={mascotBoxRef}
           onPointerDown={onPointerDown}

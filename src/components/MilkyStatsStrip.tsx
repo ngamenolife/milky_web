@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/LocaleProvider";
+import { SUPABASE_URL } from "@/lib/supabaseEnv";
 
 const TARGET_ISO = "2026-12-08T20:00:00+08:00";
 
@@ -31,7 +32,7 @@ export default function MilkyStatsStrip() {
     setLeft(calcLeft(targetMs));
     const t = setInterval(() => setLeft(calcLeft(targetMs)), 1000);
 
-    const sbUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "");
+    const sbUrl = SUPABASE_URL;
     if (sbUrl) {
       fetch(`${sbUrl}/functions/v1/vtb-stats?uid=410741448`)
         .then((r) => (r.ok ? r.json() : null))

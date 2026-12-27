@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useLocale } from "@/components/LocaleProvider";
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabaseEnv";
 
 // 8 周年活动结束后，改为 false 即可一键恢复日常版
 export const ANNIVERSARY_8TH_ENABLED = true;
@@ -26,8 +27,8 @@ export default function Anniversary8thBanner() {
   const counterKeyRef = useRef<string>("anniversary_8th_cheers");
 
   useEffect(() => {
-    const sbUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "");
-    const sbKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+    const sbUrl = SUPABASE_URL;
+    const sbKey = SUPABASE_ANON_KEY;
     if (!sbUrl || !sbKey) return;
     fetch(`${sbUrl}/rest/v1/site_counters?select=key,count`, {
       headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}` },
@@ -49,8 +50,8 @@ export default function Anniversary8thBanner() {
 
   const bumpCloudCheer = () => {
     setCheers((prev) => prev + 1);
-    const sbUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "");
-    const sbKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+    const sbUrl = SUPABASE_URL;
+    const sbKey = SUPABASE_ANON_KEY;
     if (!sbUrl || !sbKey) return;
     const key = counterKeyRef.current;
     const rpc = key === "anniversary_8th_confetti" ? "increment_site_counter" : "increment_counter";

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink, RefreshCw, Repeat2, Search, Sparkles, X } from "lucide-react";
 import TopNav from "@/components/TopNav";
 import { useLocale } from "@/components/LocaleProvider";
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabaseEnv";
 
 interface SocialPost {
   id: string;
@@ -17,8 +18,7 @@ interface SocialPost {
   is_repost: boolean;
 }
 
-const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "");
-const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+const SUPABASE_KEY = SUPABASE_ANON_KEY;
 
 function formatTime(iso: string, isJa: boolean) {
   try {

@@ -7,6 +7,7 @@ import Jukebox from "@/components/Jukebox";
 import GameShowcase from "@/components/GameShowcase";
 import { useLocale } from "@/components/LocaleProvider";
 import { fetchCloudSchedules, isSupabaseReady, saveCloudSchedule } from "@/lib/supabaseClient";
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabaseEnv";
 import { downloadScheduleIcs } from "@/lib/downloadIcs";
 import type { SongItem, UnindexedStream } from "@/lib/songs";
 import type { LiveStatus, ScheduleCategory, ScheduleItem, SchedulePlatform, VideoItem } from "@/lib/types";
@@ -63,8 +64,8 @@ export default function PortalApp({
   } | null>(null);
 
   useEffect(() => {
-    const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const sbKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const sbUrl = SUPABASE_URL;
+    const sbKey = SUPABASE_ANON_KEY;
     if (sbUrl) {
       fetch(sbUrl + "/functions/v1/live-status", {
         headers: sbKey ? { apikey: sbKey, Authorization: "Bearer " + sbKey } : {},

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/LocaleProvider";
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabaseEnv";
 
 type LivePlatform = {
   platform: "bilibili" | "twitch" | "youtube";
@@ -13,8 +14,7 @@ type LivePlatform = {
   embedId: string;
 };
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+const SUPABASE_KEY = SUPABASE_ANON_KEY;
 
 const PLATFORM_META: Record<
   LivePlatform["platform"],
